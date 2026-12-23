@@ -7,3 +7,4 @@ local.properties
 # Chiavi di firma: mai nel repository
 *.jks
 *.keystore
+*.apk
