@@ -55,6 +55,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _update = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val update: StateFlow<UpdateState> = _update.asStateFlow()
 
+    private val _showWhatsNew = MutableStateFlow(whatsNewPending())
+    val showWhatsNew: StateFlow<Boolean> = _showWhatsNew.asStateFlow()
+
     init {
         viewModelScope.launch { reload() }
     }
@@ -67,6 +70,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stopByCode(code: String): Stop? = byCode[code]
+
+    /** Fermata da aprire; se un QR ha un codice non in elenco la pagina si apre comunque, senza coordinate. */
+    fun stopToOpen(code: String): Stop = byCode[code] ?: Stop(code, code, "Fermata", Double.NaN, Double.NaN)
+
+    // ---------- Novità ----------
+
+    private fun whatsNewPending(): Boolean {
+        val app = getApplication<Application>()
+        val info = app.packageManager.getPackageInfo(app.packageName, 0)
+        val usedBefore = info.lastUpdateTime > info.firstInstallTime || prefs.hasData
+        val show = WhatsNew.shouldShow(prefs.lastSeenVersion, BuildConfig.VERSION_CODE, usedBefore)
+        if (!show) prefs.lastSeenVersion = BuildConfig.VERSION_CODE
+        return show
+    }
+
+    fun openWhatsNew() { _showWhatsNew.value = true }
+
+    fun dismissWhatsNew() {
+        prefs.lastSeenVersion = BuildConfig.VERSION_CODE
+        _showWhatsNew.value = false
+    }
 
     // ---------- Preferiti ----------
 
@@ -84,7 +108,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (q.isEmpty()) return emptyList()
         val all = _stops.value
         val tokens = q.split(Regex("\\s+"))
-        val byCodePrefix = all.filter { it.code.startsWith(q) }
+        val byCodePrefix = all.filter { it.code.startsWith(q, ignoreCase = true) }
         val byName = all.filter { s -> tokens.all { s.searchKey.contains(it) } }
             .sortedBy { s -> if (s.searchKey.startsWith(q)) 0 else 1 }
         return (byCodePrefix + byName).distinctBy { it.code }.take(limit)

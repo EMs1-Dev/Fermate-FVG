@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -122,7 +123,7 @@ fun ScreenHeader(title: String, subtitle: String? = null, action: @Composable ((
     }
 }
 
-/** Una fermata: icona, codice e nome/luogo. */
+/** Una fermata: icona, codice, nome/luogo e pulsanti per raggiungerla e salvarla. */
 @Composable
 fun StopRow(
     stop: Stop,
@@ -131,6 +132,7 @@ fun StopRow(
     onToggleFavorite: () -> Unit,
     distanceMeters: Double? = null,
 ) {
+    val context = LocalContext.current
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -157,16 +159,25 @@ fun StopRow(
                 color = MaterialTheme.colorScheme.primary,
             )
         },
-        headlineContent = { Text(stop.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { Text(stop.name, maxLines = 3, overflow = TextOverflow.Ellipsis) },
         supportingContent = distanceMeters?.let { d -> { Text(formatDistance(d)) } },
         trailingContent = {
-            IconButton(onClick = onToggleFavorite) {
-                Icon(
-                    if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = if (isFavorite) "Rimuovi dai preferiti" else "Aggiungi ai preferiti",
-                    tint = if (isFavorite) MaterialTheme.colorScheme.tertiary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Row {
+                IconButton(onClick = { openInMaps(context, stop) }) {
+                    Icon(
+                        painterResource(R.drawable.ic_directions),
+                        contentDescription = "Raggiungi la fermata",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = if (isFavorite) "Rimuovi dai preferiti" else "Aggiungi ai preferiti",
+                        tint = if (isFavorite) MaterialTheme.colorScheme.tertiary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         },
     )

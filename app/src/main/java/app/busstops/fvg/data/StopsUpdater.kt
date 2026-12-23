@@ -1,5 +1,6 @@
 package app.busstops.fvg.data
 
+import app.busstops.fvg.BuildConfig
 import java.io.BufferedInputStream
 import java.io.File
 import java.net.HttpURLConnection
@@ -33,7 +34,7 @@ object StopsUpdater {
             val contact = prefs.contact.trim()
             setRequestProperty(
                 "X-BusOne-Client",
-                "BusStopsTPLFVG/1.0 (uso personale)" + if (contact.isNotEmpty()) "; $contact" else "",
+                "FermateFVG/${BuildConfig.VERSION_NAME} (uso personale)" + if (contact.isNotEmpty()) "; $contact" else "",
             )
             setRequestProperty("X-BusOne-Use", "personal")
             setRequestProperty("If-None-Match", prefs.etag ?: BUNDLED_ETAG)

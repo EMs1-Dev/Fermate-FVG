@@ -30,16 +30,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
+import app.busstops.fvg.R
 import app.busstops.fvg.data.Stop
-
-fun realtimeUrl(code: String) = "https://realtime.tplfvg.it/?stopcode=" + java.net.URLEncoder.encode(code, "UTF-8")
+import app.busstops.fvg.data.StopLink
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StopWebScreen(stop: Stop, isFavorite: Boolean, onToggleFavorite: () -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(true) }
 
@@ -67,6 +70,11 @@ fun StopWebScreen(stop: Stop, isFavorite: Boolean, onToggleFavorite: () -> Unit,
             },
             actions = {
                 IconButton(onClick = { webView?.reload() }) { Icon(Icons.Filled.Refresh, "Aggiorna") }
+                if (stop.hasPosition) {
+                    IconButton(onClick = { openInMaps(context, stop) }) {
+                        Icon(painterResource(R.drawable.ic_directions), "Raggiungi la fermata")
+                    }
+                }
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
                         if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -87,7 +95,7 @@ fun StopWebScreen(stop: Stop, isFavorite: Boolean, onToggleFavorite: () -> Unit,
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { loading = true }
                             override fun onPageFinished(view: WebView?, url: String?) { loading = false }
                         }
-                        loadUrl(realtimeUrl(stop.code))
+                        loadUrl(StopLink.url(stop.code))
                         webView = this
                     }
                 },

@@ -35,6 +35,14 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_update_ms", 0L)
         set(v) = sp.edit().putLong("last_update_ms", v).apply()
 
+    /** Ultimo versionCode di cui sono state viste le novità, 0 se mai registrato. */
+    var lastSeenVersion: Int
+        get() = sp.getInt("last_seen_version", 0)
+        set(v) = sp.edit().putInt("last_seen_version", v).apply()
+
+    /** Vero se l'app ha già salvato qualcosa in passato (anche ripristinato da un backup). */
+    val hasData: Boolean get() = sp.all.isNotEmpty()
+
     /** Codici delle fermate preferite, nell'ordine in cui sono state salvate. */
     var favorites: List<String>
         get() = (sp.getString("favorites", "") ?: "").split(',').filter { it.isNotBlank() }

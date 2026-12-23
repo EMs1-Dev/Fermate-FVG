@@ -1,6 +1,7 @@
 package app.busstops.fvg.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,18 +63,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.busstops.fvg.AppViewModel
 import app.busstops.fvg.BuildConfig
 import app.busstops.fvg.R
+import app.busstops.fvg.ScanActivity
 import app.busstops.fvg.UpdateState
 import app.busstops.fvg.data.NearbyStop
 import app.busstops.fvg.data.Stop
+import app.busstops.fvg.data.StopLink
 import app.busstops.fvg.data.currentLocation
+import com.google.zxing.client.android.Intents
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -110,11 +120,20 @@ private fun StopList(
 fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val stops by vm.stops.collectAsStateWithLifecycle()
+    val loaded by vm.loaded.collectAsStateWithLifecycle()
     val favStops = remember(favorites, stops) { favorites.mapNotNull { vm.stopByCode(it) } }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Preferiti", if (favStops.isEmpty()) null else "${favStops.size} fermate salvate")
+        ScreenHeader(
+            "Preferiti",
+            when (favStops.size) {
+                0 -> null
+                1 -> "1 fermata salvata"
+                else -> "${favStops.size} fermate salvate"
+            },
+        )
         if (favStops.isEmpty()) {
-            EmptyState(
+            // Se ci sono preferiti ma l'elenco è ancora in lettura non mostrare "Nessuna fermata".
+            if (loaded || favorites.isEmpty()) EmptyState(
                 Icons.Filled.FavoriteBorder,
                 "Nessuna fermata salvata",
                 "Tocca il cuore accanto a una fermata in Vicine o Cerca per trovarla qui.",
@@ -170,6 +189,15 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
         }
     }
 
+    // Il permesso può arrivare dalle impostazioni di sistema mentre l'app è in background.
+    LifecycleResumeEffect(Unit) {
+        if (!granted && hasPermission()) {
+            granted = true
+            locate()
+        }
+        onPauseOrDispose { }
+    }
+
     val nearby: List<NearbyStop> = remember(position, stops) {
         position?.let { (la, lo) -> vm.nearby(la, lo) } ?: emptyList()
     }
@@ -194,11 +222,7 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
                             arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                         )
                     }) { Text("Consenti") }
-                    TextButton(onClick = {
-                        context.startActivity(
-                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-                        )
-                    }) { Text("Impostazioni") }
+                    TextButton(onClick = { openAppSettings(context) }) { Text("Impostazioni") }
                 }
             }
             (locating && nearby.isEmpty()) || !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -226,11 +250,34 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
 // ---------------- Cerca ----------------
 
 @Composable
-fun SearchScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
+fun SearchScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onOpenCode: (String) -> Unit) {
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val stops by vm.stops.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     val results = remember(query, stops) { vm.search(query) }
+    var scanError by rememberSaveable { mutableStateOf<ScanError?>(null) }
+
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val text = result.contents
+        if (text != null) {
+            val code = StopLink.parse(text)
+            if (code != null) onOpenCode(code) else scanError = ScanError.InvalidCode
+        } else if (result.originalIntent?.hasExtra(Intents.Scan.MISSING_CAMERA_PERMISSION) == true) {
+            scanError = ScanError.NoCamera
+        }
+    }
+    fun scan() {
+        scanError = null
+        scanner.launch(
+            ScanOptions()
+                .setCaptureActivity(ScanActivity::class.java)
+                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt("Inquadra il QR sul foglio degli orari")
+                .setBeepEnabled(false)
+                .setOrientationLocked(false), // l'orientamento è fissato nel manifest
+        )
+    }
+    scanError?.let { ScanErrorDialog(it, onRetry = ::scan, onClose = { scanError = null }) }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         ScreenHeader("Cerca")
@@ -241,7 +288,14 @@ fun SearchScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
             placeholder = { Text("Nome della fermata o codice") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = {
-                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Cancella") }
+                Row {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Cancella") }
+                    }
+                    IconButton(onClick = ::scan) {
+                        Icon(painterResource(R.drawable.ic_qr_scan), "Scansiona il QR della fermata")
+                    }
+                }
             },
             singleLine = true,
             shape = RoundedCornerShape(28.dp),
@@ -251,12 +305,48 @@ fun SearchScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
             query.isBlank() -> EmptyState(
                 Icons.Filled.Search,
                 "Cerca una fermata",
-                "Scrivi il nome (es. \"piazza Oberdan\") o il codice (es. 01001). ${stops.size} fermate disponibili.",
+                "Scrivi il nome (es. \"piazza Oberdan\") o il codice (es. 01001), oppure scansiona il QR sul foglio degli orari. ${stops.size} fermate disponibili.",
             )
             results.isEmpty() -> EmptyState(Icons.Filled.Search, "Nessun risultato", "Prova con un altro nome o codice.")
-            else -> StopList(results, favorites, vm, onOpen)
+            // Una ricerca nuova riparte dall'inizio della lista.
+            else -> key(query) { StopList(results, favorites, vm, onOpen) }
         }
     }
+}
+
+private enum class ScanError(val title: String, val message: String) {
+    InvalidCode(
+        "Codice QR non valido",
+        "Questo codice non corrisponde a una fermata TPL FVG. Inquadra il QR stampato sul foglio degli orari.",
+    ),
+    NoCamera(
+        "Fotocamera non disponibile",
+        "Per scansionare il QR consenti l'uso della fotocamera a Fermate FVG.",
+    ),
+}
+
+@Composable
+private fun ScanErrorDialog(error: ScanError, onRetry: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(error.title) },
+        text = { Text(error.message) },
+        confirmButton = {
+            if (error == ScanError.NoCamera) {
+                TextButton(onClick = { onClose(); openAppSettings(context) }) { Text("Impostazioni") }
+            } else {
+                TextButton(onClick = onRetry) { Text("Riprova") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Chiudi") } },
+    )
+}
+
+private fun openAppSettings(context: Context) {
+    context.startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+    )
 }
 
 // ---------------- Impostazioni ----------------
@@ -343,7 +433,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     )
                     Spacer(Modifier.size(16.dp))
                     Column {
-                        Text("Bus Stops for TPL FVG", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
                         Text(
                             "Versione ${BuildConfig.VERSION_NAME}",
                             style = MaterialTheme.typography.bodyMedium,
@@ -358,6 +448,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row {
+                    TextButton(onClick = vm::openWhatsNew) { Text("Novità") }
                     TextButton(onClick = { uri.openUri("https://tplfvg.it") }) { Text("tplfvg.it") }
                     TextButton(onClick = { uri.openUri("https://proxy.busone.app/#data-terms") }) { Text("Termini dati") }
                 }

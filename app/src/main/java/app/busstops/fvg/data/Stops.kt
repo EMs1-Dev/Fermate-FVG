@@ -19,6 +19,8 @@ data class Stop(
 ) {
     /** Nome normalizzato (minuscolo, senza accenti) per la ricerca. */
     val searchKey: String = normalize(name)
+
+    val hasPosition: Boolean get() = !lat.isNaN() && !lon.isNaN()
 }
 
 data class NearbyStop(val stop: Stop, val distanceMeters: Double)
