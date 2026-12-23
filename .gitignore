@@ -3,3 +3,7 @@ build/
 local.properties
 *.iml
 .idea/
+.kotlin/
+# Chiavi di firma: mai nel repository
+*.jks
+*.keystore
