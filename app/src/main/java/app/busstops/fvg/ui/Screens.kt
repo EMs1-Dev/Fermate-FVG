@@ -171,7 +171,7 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, selectedCode: String?
                     if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
                     onDispose { }
                 }
-                PullToRefresh(busy = location.locating, onRefresh = vm::locate) {
+                PullToRefresh(list, busy = location.locating, onRefresh = vm::locate) {
                     StopList(nearby, favorites, vm, onOpen, selectedCode, from = position, state = list)
                 }
             }
@@ -312,7 +312,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Software libero con licenza GNU GPL 3.0, senza alcuna garanzia.",
+                    "Software libero con licenza GNU GPL 3.0, senza alcuna garanzia. I loghi dei gestori sono marchi dei rispettivi titolari.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

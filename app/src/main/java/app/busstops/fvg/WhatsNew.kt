@@ -8,17 +8,15 @@ enum class Intro { None, Welcome, WhatsNew }
  * Da riscrivere a ogni versione insieme a CHANGELOG.md: un test controlla che entrambi corrispondano a versionName.
  */
 object WhatsNew {
-    const val version = "1.4"
+    const val version = "1.5"
 
     val news = listOf(
-        "Filtro delle linee più ordinato: ogni gestore ha il suo sottomenu, e tram e battello hanno la loro icona",
-        "In Vicine trascina l'elenco verso il basso per aggiornare la posizione",
-        "Il contenuto sfuma dietro la barra in basso, ora effetto vetro",
-        "L'app è software libero, con licenza GNU GPL 3.0",
+        "I loghi dei gestori nel filtro delle linee",
     )
 
     val fixes = listOf(
-        "Aggiornando la posizione, Vicine resta sulla fermata più vicina e avvisa se la posizione non arriva",
+        "In Vicine il trascinamento verso il basso ora aggiorna davvero la posizione",
+        "La finestra per scegliere la linea non cambia più dimensione aprendo e chiudendo i sottomenu",
     )
 
     /**

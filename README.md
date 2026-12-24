@@ -33,6 +33,7 @@ Fermate FVG è software libero: puoi usarlo, modificarlo e ridistribuirlo second
 La licenza riguarda il codice dell'app, non i dati e i componenti di terzi:
 - fermate e linee (`app/src/main/assets`): BusOne e fonti originali TPL FVG, NAP/CCISS, © OpenStreetMap contributors (ODbL 1.0), con i [termini di BusOne](https://proxy.busone.app/#data-terms);
 - mappa: © OpenStreetMap contributors;
+- loghi di APT Gorizia, Arriva Udine, ATAP Pordenone e Trieste Trasporti (`app/src/main/res/drawable-nodpi/logo_*`): marchi dei rispettivi titolari, usati solo per indicare chi gestisce le linee;
 - librerie: AndroidX e Jetpack Compose, Material Icons, ZXing Android Embedded, osmdroid, Reorderable e Haze, tutte con licenza Apache 2.0.
 
 App non ufficiale, non collegata a TPL FVG né alle aziende di trasporto.

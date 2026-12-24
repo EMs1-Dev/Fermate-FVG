@@ -2,6 +2,7 @@ package app.busstops.fvg.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -9,9 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -45,10 +48,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import app.busstops.fvg.R
 import app.busstops.fvg.data.Line
 import app.busstops.fvg.data.Mode
 import app.busstops.fvg.data.Operator
@@ -179,11 +185,15 @@ private fun LinePicker(lines: List<Line>, selected: Line?, onPick: (Line?) -> Un
         mutableStateOf(listOfNotNull(if (groups.size == 1) groups.keys.first().title() else selected?.operator?.title()))
     }
 
+    // Con il telefono in orizzontale un titolo fisso coprirebbe le linee.
+    val tall = LocalConfiguration.current.screenHeightDp >= 480
+
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Scegli una linea") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Altezza fissa: aprendo e chiudendo i sottomenu la finestra non cambia dimensione.
+            Column(Modifier.heightIn(max = 500.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -193,19 +203,22 @@ private fun LinePicker(lines: List<Line>, selected: Line?, onPick: (Line?) -> Un
                     singleLine = true,
                     shape = RoundedCornerShape(28.dp),
                 )
-                FilledTonalButton(onClick = { onPick(null) }, Modifier.fillMaxWidth()) { Text("Tutte le linee") }
-                if (groups.isEmpty()) Text("Nessuna linea trovata")
-                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 400.dp)) {
+                LazyColumn(Modifier.weight(1f)) {
+                    item(key = "all") {
+                        FilledTonalButton(onClick = { onPick(null) }, Modifier.fillMaxWidth()) { Text("Tutte le linee") }
+                    }
+                    if (groups.isEmpty()) item(key = "none") { Text("Nessuna linea trovata") }
                     groups.forEach { (operator, groupLines) ->
                         val title = operator.title()
                         // Durante la ricerca i risultati sono sempre in vista.
                         val expanded = searching || title in open
-                        stickyHeader(key = title) {
+                        val header = @Composable {
                             OperatorHeader(
-                                title, groupLines.size, expanded,
+                                title, operator?.logo, groupLines.size, expanded,
                                 onToggle = { open = if (title in open) open - title else open + title }.takeIf { !searching },
                             )
                         }
+                        if (tall) stickyHeader(key = title) { header() } else item(key = title) { header() }
                         if (expanded) items(groupLines, key = { it.id }) { line ->
                             LineItem(line, line.id == selected?.id, Modifier.animateItem()) { onPick(line) }
                         }
@@ -219,9 +232,17 @@ private fun LinePicker(lines: List<Line>, selected: Line?, onPick: (Line?) -> Un
 
 private fun Operator?.title() = this?.label ?: "Altri gestori"
 
+private val Operator.logo: Int
+    get() = when (this) {
+        Operator.Gorizia -> R.drawable.logo_gorizia
+        Operator.Udine -> R.drawable.logo_udine
+        Operator.Pordenone -> R.drawable.logo_pordenone
+        Operator.Trieste -> R.drawable.logo_trieste
+    }
+
 /** Titolo di un sottomenu; resta in vista mentre si scorrono le sue linee. */
 @Composable
-private fun OperatorHeader(title: String, count: Int, expanded: Boolean, onToggle: (() -> Unit)?) {
+private fun OperatorHeader(title: String, logo: Int?, count: Int, expanded: Boolean, onToggle: (() -> Unit)?) {
     val arrow by animateFloatAsState(if (expanded) 180f else 0f, label = "arrow")
     Box(Modifier.background(AlertDialogDefaults.containerColor).padding(vertical = 4.dp)) {
         Row(
@@ -231,9 +252,12 @@ private fun OperatorHeader(title: String, count: Int, expanded: Boolean, onToggl
                 .background(MaterialTheme.colorScheme.surface)
                 .clickable(enabled = onToggle != null, role = Role.Button) { onToggle?.invoke() }
                 .semantics { stateDescription = if (expanded) "Aperto" else "Chiuso" }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(start = if (logo != null) 10.dp else 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // I loghi hanno lo sfondo bianco anche nel tema scuro, dove il blu non si leggerebbe.
+            if (logo != null) Image(painterResource(logo), null, Modifier.size(72.dp, 36.dp).clip(RoundedCornerShape(8.dp)))
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text(if (count == 1) "1 linea" else "$count linee", style = MaterialTheme.typography.bodySmall)

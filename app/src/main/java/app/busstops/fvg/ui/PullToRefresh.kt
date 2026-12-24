@@ -11,10 +11,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,13 +43,17 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import app.busstops.fvg.data.Mode
 import kotlinx.coroutines.CoroutineScope
@@ -65,11 +72,11 @@ private const val MIN_REFRESH_MS = 1200L
 private const val RUN_MS = 600
 
 /**
- * Trascinando [content] verso il basso si apre uno spazio con un autobus che percorre la sua linea:
+ * Trascinando [content], che contiene [list], verso il basso si apre uno spazio con un autobus che percorre la sua linea:
  * al capolinea, rilasciando, parte [onRefresh] e l'autobus fa la spola finché [busy] è vero.
  */
 @Composable
-fun PullToRefresh(busy: Boolean, onRefresh: () -> Unit, content: @Composable () -> Unit) {
+fun PullToRefresh(list: LazyListState, busy: Boolean, onRefresh: () -> Unit, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val view = LocalView.current
@@ -88,16 +95,43 @@ fun PullToRefresh(busy: Boolean, onRefresh: () -> Unit, content: @Composable () 
         }
     }
 
-    Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(pull)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .nestedScroll(pull)
+            .pointerInput(pull, list) { followFinger(list, pull) },
+    ) {
         if (pull.visible) BusLine(pull, Modifier.align(Alignment.TopCenter))
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }) { content() }
     }
 }
 
 /**
- * Prende solo metà del trascinamento in eccesso: l'altra metà resta all'elenco, che conserva così
- * il suo effetto elastico.
+ * Apre lo spazio seguendo direttamente il dito. Non si può usare onPostScroll: da Android 12, appena
+ * l'elenco si tende, l'effetto elastico tiene per sé tutto il trascinamento e lì non arriva più nulla.
  */
+private suspend fun PointerInputScope.followFinger(list: LazyListState, pull: PullState) = awaitEachGesture {
+    var finger = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).id
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        val change = event.changes.find { it.id == finger } ?: break
+        if (change.changedToUpIgnoreConsumed()) {
+            finger = event.changes.find { it.pressed }?.id ?: run {
+                // Un gesto annullato dal sistema arriva come un rilascio già consumato.
+                pull.release(cancelled = change.isConsumed)
+                return@awaitEachGesture
+            }
+            continue
+        }
+        // Con l'elenco in cima e in trascinamento; poi, finché lo spazio è aperto, anche tornando su.
+        if (pull.offset > 0f || (list.isScrollInProgress && !list.canScrollBackward)) {
+            pull.dragBy(change.positionChangeIgnoreConsumed().y / 2)
+        }
+    }
+    pull.release(cancelled = true)
+}
+
 private class PullState(
     private val scope: CoroutineScope,
     private val trigger: Float,
@@ -122,7 +156,8 @@ private class PullState(
 
     private var settling: Job? = null
 
-    private fun dragBy(delta: Float): Offset {
+    fun dragBy(delta: Float) {
+        if (delta == 0f) return
         settling?.cancel()
         val before = offset
         offset = (before + delta).coerceIn(0f, max)
@@ -131,25 +166,20 @@ private class PullState(
             bus = (offset / trigger).coerceAtMost(1f)
             if (before < trigger && offset >= trigger) onReady()
         }
-        return Offset(0f, offset - before)
     }
 
     // Tornando indietro col dito prima si richiude lo spazio, poi scorre l'elenco.
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
-        if (source == NestedScrollSource.UserInput && available.y < 0 && offset > 0) dragBy(available.y) else Offset.Zero
+        if (source == NestedScrollSource.UserInput && available.y < 0 && offset > 0) available.copy(x = 0f) else Offset.Zero
 
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
-        if (source == NestedScrollSource.UserInput && available.y > 0) dragBy(available.y / 2) else Offset.Zero
-
-    override suspend fun onPreFling(available: Velocity): Velocity {
-        if (offset > 0) {
-            if (!refreshing && offset >= trigger) {
-                refreshing = true
-                onRefresh()
-            }
-            settle(if (refreshing) rest else 0f)
+    /** Il dito si è staccato: oltre la soglia parte l'aggiornamento. */
+    fun release(cancelled: Boolean) {
+        if (offset == 0f) return
+        if (!cancelled && !refreshing && offset >= trigger) {
+            refreshing = true
+            onRefresh()
         }
-        return Velocity.Zero
+        settle(if (refreshing) rest else 0f)
     }
 
     fun finish() {

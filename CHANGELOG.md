@@ -2,6 +2,15 @@
 
 Le novità di ogni versione di Fermate FVG. La sezione della versione pubblicata diventa il testo della release su GitHub.
 
+## 1.5 - 2026-12-25
+
+### Novità
+- I loghi dei gestori nei sottomenu del filtro delle linee.
+
+### Problemi risolti
+- In Vicine il trascinamento verso il basso ora aggiorna la posizione: da Android 12 l'effetto elastico dell'elenco lo bloccava.
+- La finestra per scegliere la linea ha una dimensione fissa e non si ingrandisce più di scatto aprendo e chiudendo i sottomenu.
+
 ## 1.4 - 2026-12-24
 
 ### Novità
