@@ -2,6 +2,15 @@
 
 Le novità di ogni versione di Fermate FVG. La sezione della versione pubblicata diventa il testo della release su GitHub.
 
+## 1.3 - 2026-12-24
+
+### Novità
+- Mappa delle fermate (OpenStreetMap) nella scheda Cerca: toccando una fermata compaiono nome, distanza, linee e gli stessi pulsanti dell'elenco.
+- Filtri nella ricerca: linea, gestore (Trieste Trasporti, APT Gorizia, Arriva Udine, ATAP Pordenone), urbane o extraurbane, autobus, tram o battello. Valgono anche sulla mappa.
+- Preferiti personalizzabili con la matita in alto a destra: ordine delle fermate, nome e icona, a scelta tra 32.
+- Distanza anche nei preferiti e nella ricerca. Nei preferiti si può togliere dalle Impostazioni.
+- Icona del tram per le fermate della tramvia di Opicina e del battello per la linea Trieste–Muggia.
+
 ## 1.2 - 2026-12-24
 
 ### Novità

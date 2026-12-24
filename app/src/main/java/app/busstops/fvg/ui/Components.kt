@@ -39,9 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -53,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.busstops.fvg.R
+import app.busstops.fvg.data.FavoriteStyle
 import app.busstops.fvg.data.Stop
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -125,7 +124,7 @@ fun ScreenHeader(title: String, subtitle: String? = null, action: @Composable ((
             .padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
             if (subtitle != null) {
                 Text(
@@ -139,7 +138,6 @@ fun ScreenHeader(title: String, subtitle: String? = null, action: @Composable ((
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 /** Una fermata: icona, codice con le linee, nome/luogo e pulsanti per raggiungerla e salvarla. */
 @Composable
 fun StopRow(
@@ -148,6 +146,7 @@ fun StopRow(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     distanceMeters: Double? = null,
+    style: FavoriteStyle = FavoriteStyle(),
     selected: Boolean = false,
 ) {
     val context = LocalContext.current
@@ -157,42 +156,13 @@ fun StopRow(
             containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
         ),
         leadingContent = {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_bus_stop),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
+            StopIconBox(style.iconFor(stop))
         },
-        overlineContent = {
-            FlowRow(
-                Modifier.padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    stop.code,
-                    Modifier.padding(end = 4.dp).align(Alignment.CenterVertically),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                // Le autostazioni superano le 50 linee: l'elenco completo è nella pagina della fermata.
-                val shown = if (stop.lines.size <= MAX_LINES) stop.lines else stop.lines.take(MAX_LINES - 1)
-                shown.forEach { LineBadge(it) }
-                val more = stop.lines.size - shown.size
-                if (more > 0) LineBadge("+$more", "e altre $more linee")
-            }
-        },
-        headlineContent = { Text(stop.name, maxLines = 3, overflow = TextOverflow.Ellipsis) },
-        supportingContent = distanceMeters?.let { d -> { Text(formatDistance(d)) } },
+        overlineContent = { CodeAndLines(stop) },
+        headlineContent = { Text(style.name ?: stop.name, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+        // Se la fermata è stata rinominata resta visibile anche il nome originale.
+        supportingContent = listOfNotNull(distanceMeters?.let(::formatDistance), style.name?.let { stop.name })
+            .takeIf { it.isNotEmpty() }?.let { { Text(it.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis) } },
         trailingContent = {
             Row {
                 IconButton(onClick = { openInMaps(context, stop) }) {
@@ -215,7 +185,47 @@ fun StopRow(
     )
 }
 
+fun FavoriteStyle.iconFor(stop: Stop): ImageVector = StopIcon.of(icon)?.icon ?: stop.mode.icon
+
+@Composable
+fun StopIconBox(icon: ImageVector) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}
+
 private const val MAX_LINES = 12
+
+/** Codice della fermata con accanto le linee, in ordine crescente. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CodeAndLines(stop: Stop) {
+    FlowRow(
+        Modifier.padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            stop.code,
+            Modifier.padding(end = 4.dp).align(Alignment.CenterVertically),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        // Le autostazioni superano le 50 linee: l'elenco completo è nella pagina della fermata.
+        val lines = stop.lineLabels
+        val shown = if (lines.size <= MAX_LINES) lines else lines.take(MAX_LINES - 1)
+        shown.forEach { LineBadge(it) }
+        val more = lines.size - shown.size
+        if (more > 0) LineBadge("+$more", "e altre $more linee")
+    }
+}
 
 /** Numero di una linea. */
 @Composable
@@ -238,11 +248,7 @@ fun formatDistance(m: Double): String =
     if (m < 1000) "${m.toInt()} m" else String.format(java.util.Locale.ITALY, "%.1f km", m / 1000)
 
 @Composable
-fun EmptyState(icon: ImageVector, title: String, message: String, action: @Composable (() -> Unit)? = null) =
-    EmptyState(rememberVectorPainter(icon), title, message, action)
-
-@Composable
-fun EmptyState(icon: Painter, title: String, message: String, action: @Composable (() -> Unit)? = null) {
+fun EmptyState(icon: ImageVector, title: String, message: String, action: @Composable (() -> Unit)? = null) {
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center,

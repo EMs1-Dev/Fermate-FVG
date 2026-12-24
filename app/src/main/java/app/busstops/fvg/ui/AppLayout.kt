@@ -40,14 +40,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.busstops.fvg.AppViewModel
 import app.busstops.fvg.Intro
-import app.busstops.fvg.R
+import app.busstops.fvg.data.Mode
 
 /**
  * Due pannelli affiancati quando ognuno ha spazio a sufficienza: tablet e pieghevoli aperti,
@@ -63,6 +62,7 @@ fun AppLayout(vm: AppViewModel) {
     val startTab by vm.startTab.collectAsStateWithLifecycle()
     val intro by vm.intro.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
+    val styles by vm.styles.collectAsStateWithLifecycle()
     val stops by vm.stops.collectAsStateWithLifecycle()
     val loaded by vm.loaded.collectAsStateWithLifecycle()
 
@@ -111,6 +111,7 @@ fun AppLayout(vm: AppViewModel) {
                 stop != null -> Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     StopWebScreen(
                         stop = stop,
+                        name = styles[stop.code]?.name ?: stop.name,
                         isFavorite = stop.code in favorites,
                         onToggleFavorite = { vm.toggleFavorite(stop.code) },
                         onBack = { openCode = null },
@@ -118,7 +119,7 @@ fun AppLayout(vm: AppViewModel) {
                     )
                 }
                 twoPanes -> EmptyState(
-                    painterResource(R.drawable.ic_bus_stop),
+                    Mode.Bus.icon,
                     "Scegli una fermata",
                     "Toccala nell'elenco a sinistra: gli orari in tempo reale compaiono qui.",
                 )

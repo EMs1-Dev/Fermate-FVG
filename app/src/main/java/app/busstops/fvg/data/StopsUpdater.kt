@@ -48,7 +48,7 @@ object StopsUpdater {
             }
             val newEtag = conn.getHeaderField("ETag")
             val tmp = File(cacheDir, "stops.txt.tmp")
-            val linesBuilder = LinesBuilder()
+            val networkBuilder = NetworkBuilder()
             val missing = mutableSetOf("stops.txt", "routes.txt", "trips.txt", "stop_times.txt")
             ZipInputStream(BufferedInputStream(conn.inputStream, 64 * 1024)).use { zis ->
                 while (missing.isNotEmpty()) {
@@ -56,9 +56,9 @@ object StopsUpdater {
                     val name = entry.name.substringAfterLast('/')
                     when (name) {
                         "stops.txt" -> tmp.outputStream().use { zis.copyTo(it) }
-                        "routes.txt" -> linesBuilder.readRoutes(zis)
-                        "trips.txt" -> linesBuilder.readTrips(zis)
-                        "stop_times.txt" -> linesBuilder.readStopTimes(zis)
+                        "routes.txt" -> networkBuilder.readRoutes(zis)
+                        "trips.txt" -> networkBuilder.readTrips(zis)
+                        "stop_times.txt" -> networkBuilder.readStopTimes(zis)
                     }
                     missing -= name
                 }
@@ -75,15 +75,15 @@ object StopsUpdater {
             if (sameStops) tmp.delete() else replace(tmp, repo.stopsFile)
 
             // Se il GTFS non permette di ricavare le linee restano quelle già note.
-            val lines = linesBuilder.build().takeIf { it.isNotEmpty() }?.let(LinesFile::write)
-            val sameLines = lines == null || lines == repo.linesText()
-            if (lines != null && !sameLines) {
-                val linesTmp = File(cacheDir, "lines.txt.tmp")
-                linesTmp.writeText(lines)
-                replace(linesTmp, repo.linesFile)
+            val network = networkBuilder.build()?.let(NetworkFile::write)
+            val sameNetwork = network == null || network == repo.networkText()
+            if (network != null && !sameNetwork) {
+                val networkTmp = File(cacheDir, "network.txt.tmp")
+                networkTmp.writeText(network)
+                replace(networkTmp, repo.networkFile)
             }
             prefs.etag = newEtag
-            return if (sameStops && sameLines) Result.SameContent else Result.Updated(parsed.size)
+            return if (sameStops && sameNetwork) Result.SameContent else Result.Updated(parsed.size)
         } catch (e: Exception) {
             return Result.Error(e.message ?: e.javaClass.simpleName)
         } finally {

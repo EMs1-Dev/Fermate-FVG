@@ -52,6 +52,7 @@ import app.busstops.fvg.data.StopLink
 @Composable
 fun StopWebScreen(
     stop: Stop,
+    name: String,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onBack: () -> Unit,
@@ -79,7 +80,7 @@ fun StopWebScreen(
             },
             title = {
                 Column {
-                    Text(stop.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                    Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Fermata ${stop.code}",
                         style = MaterialTheme.typography.labelMedium,
@@ -103,7 +104,8 @@ fun StopWebScreen(
                 }
             },
         )
-        if (stop.lines.isNotEmpty()) {
+        val lines = stop.lineLabels
+        if (lines.isNotEmpty()) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -114,12 +116,12 @@ fun StopWebScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (stop.lines.size == 1) "Linea" else "Linee",
+                    if (lines.size == 1) "Linea" else "Linee",
                     Modifier.padding(end = 4.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                stop.lines.forEach { LineBadge(it) }
+                lines.forEach { LineBadge(it) }
             }
         }
         Box(Modifier.fillMaxSize().navigationBarsPadding()) {

@@ -1,0 +1,197 @@
+package app.busstops.fvg.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.busstops.fvg.data.Line
+import app.busstops.fvg.data.Mode
+import app.busstops.fvg.data.Operator
+import app.busstops.fvg.data.StopFilter
+import app.busstops.fvg.data.normalize
+
+val StopFilterSaver = listSaver<StopFilter, String>(
+    save = { listOf(it.line.orEmpty(), it.operator?.name.orEmpty(), it.urban?.toString().orEmpty(), it.mode?.name.orEmpty()) },
+    restore = { (line, operator, urban, mode) ->
+        StopFilter(
+            line.ifEmpty { null },
+            Operator.entries.find { it.name == operator },
+            urban.toBooleanStrictOrNull(),
+            Mode.entries.find { it.name == mode },
+        )
+    },
+)
+
+private fun Mode.label() = when (this) {
+    Mode.Bus -> "Autobus"
+    Mode.Tram -> "Tram"
+    Mode.Boat -> "Battello"
+}
+
+private fun urbanLabel(urban: Boolean) = if (urban) "Urbane" else "Extraurbane"
+
+/** Filtri per linea, gestore, tipo e mezzo. */
+@Composable
+fun FilterBar(filter: StopFilter, lines: List<Line>, onChange: (StopFilter) -> Unit) {
+    var pickLine by rememberSaveable { mutableStateOf(false) }
+    val line = lines.find { it.id == filter.line }
+
+    // Cambiando un altro filtro la linea scelta resta solo se è ancora compatibile.
+    fun change(next: StopFilter) =
+        onChange(if (line != null && next.line == line.id && !next.matches(line)) next.copy(line = null) else next)
+
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(
+            selected = line != null,
+            onClick = { pickLine = true },
+            label = { Text(line?.let { "Linea ${it.label}" } ?: "Linea") },
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
+        )
+        FilterMenu("Gestore", "Tutti i gestori", Operator.entries, filter.operator, { it.label }, { it.area }) {
+            change(filter.copy(operator = it))
+        }
+        FilterMenu("Tipo", "Urbane ed extraurbane", listOf(true, false), filter.urban, ::urbanLabel) {
+            change(filter.copy(urban = it))
+        }
+        FilterMenu("Mezzo", "Tutti i mezzi", Mode.entries, filter.mode, { it.label() }) {
+            change(filter.copy(mode = it))
+        }
+        if (!filter.isEmpty) TextButton(onClick = { onChange(StopFilter()) }) { Text("Azzera") }
+    }
+
+    if (pickLine) {
+        LinePicker(
+            lines = remember(lines, filter) { lines.filter(filter.copy(line = null)::matches) },
+            onPick = {
+                pickLine = false
+                onChange(filter.copy(line = it?.id))
+            },
+            onClose = { pickLine = false },
+        )
+    }
+}
+
+@Composable
+private fun <T> FilterMenu(
+    title: String,
+    all: String,
+    options: List<T>,
+    selected: T?,
+    label: (T) -> String,
+    detail: (T) -> String? = { null },
+    onSelect: (T?) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = selected != null,
+            onClick = { open = true },
+            label = { Text(selected?.let(label) ?: title) },
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
+        )
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(all) }, onClick = { open = false; onSelect(null) })
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(label(option))
+                            detail(option)?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    onClick = { open = false; onSelect(option) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinePicker(lines: List<Line>, onPick: (Line?) -> Unit, onClose: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = remember(lines, query) {
+        val q = normalize(query.trim())
+        val (byLabel, others) = lines.partition { normalize(it.label).startsWith(q) }
+        byLabel + others.filter { normalize(it.name).contains(q) }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Scegli una linea") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Numero o percorso") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                )
+                if (shown.isEmpty()) Text("Nessuna linea trovata")
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(shown, key = { it.id }) { line ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPick(line) }.padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.widthIn(min = 40.dp), contentAlignment = Alignment.Center) { LineBadge(line.label) }
+                            Column {
+                                Text(line.name, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    listOfNotNull(line.operator?.label, if (line.urban) "Urbana" else "Extraurbana").joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Chiudi") } },
+        dismissButton = { TextButton(onClick = { onPick(null) }) { Text("Tutte le linee") } },
+    )
+}

@@ -2,14 +2,18 @@ package app.busstops.fvg
 
 import android.app.Application
 import android.net.ConnectivityManager
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import app.busstops.fvg.data.NearbyStop
+import app.busstops.fvg.data.FavoriteStyle
+import app.busstops.fvg.data.LatLon
+import app.busstops.fvg.data.Line
 import app.busstops.fvg.data.Prefs
 import app.busstops.fvg.data.Stop
+import app.busstops.fvg.data.StopFilter
 import app.busstops.fvg.data.StopsRepository
 import app.busstops.fvg.data.StopsUpdater
-import app.busstops.fvg.data.haversine
+import app.busstops.fvg.data.currentLocation
 import app.busstops.fvg.data.normalize
 import app.busstops.fvg.ui.Tab
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +25,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
+data class LocationState(val position: LatLon? = null, val locating: Boolean = false, val failed: Boolean = false)
+
 data class SettingsState(
+    val favoriteDistance: Boolean,
     val autoUpdate: Boolean,
     val wifiOnly: Boolean,
     val contact: String,
@@ -44,11 +51,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val stops: StateFlow<List<Stop>> = _stops.asStateFlow()
     private var byCode: Map<String, Stop> = emptyMap()
 
+    private val _lines = MutableStateFlow<List<Line>>(emptyList())
+    val lines: StateFlow<List<Line>> = _lines.asStateFlow()
+
     private val _loaded = MutableStateFlow(false)
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
     private val _favorites = MutableStateFlow(prefs.favorites)
     val favorites: StateFlow<List<String>> = _favorites.asStateFlow()
+
+    private val _styles = MutableStateFlow(prefs.favorites.associateWith(prefs::favoriteStyle))
+    val styles: StateFlow<Map<String, FavoriteStyle>> = _styles.asStateFlow()
+
+    private val _location = MutableStateFlow(LocationState())
+    val location: StateFlow<LocationState> = _location.asStateFlow()
 
     private val _settings = MutableStateFlow(readSettings())
     val settings: StateFlow<SettingsState> = _settings.asStateFlow()
@@ -68,9 +84,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun reload() {
-        val list = withContext(Dispatchers.IO) { repo.load() }
-        byCode = list.associateBy { it.code }
-        _stops.value = list
+        val data = withContext(Dispatchers.IO) { repo.load() }
+        byCode = data.stops.associateBy { it.code }
+        _lines.value = data.lines
+        _stops.value = data.stops
         _loaded.value = true
     }
 
@@ -111,35 +128,68 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleFavorite(code: String) {
         val cur = _favorites.value
         val next = if (code in cur) cur - code else cur + code
-        prefs.favorites = next
-        _favorites.value = next
+        setFavorites(next)
     }
+
+    /** Salva l'elenco dei preferiti, anche dopo averne cambiato l'ordine. */
+    fun setFavorites(codes: List<String>) {
+        prefs.favorites = codes
+        _styles.value = codes.associateWith(prefs::favoriteStyle)
+        _favorites.value = codes
+    }
+
+    fun setFavoriteStyle(code: String, style: FavoriteStyle) {
+        prefs.setFavoriteStyle(code, style)
+        _styles.update { it + (code to style) }
+    }
+
+    // ---------- Posizione ----------
+
+    /** Legge la posizione; richiede il permesso già concesso. */
+    fun locate() {
+        if (_location.value.locating) return
+        _location.update { it.copy(locating = true, failed = false) }
+        viewModelScope.launch {
+            val loc = currentLocation(getApplication())
+            if (loc != null) lastFix = SystemClock.elapsedRealtime()
+            _location.update {
+                LocationState(loc?.let { l -> LatLon(l.latitude, l.longitude) } ?: it.position, failed = loc == null)
+            }
+        }
+    }
+
+    /** Come [locate], ma non riaccende il GPS se la posizione è recente. */
+    fun refreshLocation() {
+        if (_location.value.position == null || SystemClock.elapsedRealtime() - lastFix > 60_000) locate()
+    }
+
+    private var lastFix = 0L
 
     // ---------- Ricerca ----------
 
-    fun search(query: String, limit: Int = 150): List<Stop> {
+    /** Fermate che rispettano testo e filtri; senza testo sono ordinate per distanza da [from], o per nome. */
+    fun search(query: String, filter: StopFilter = StopFilter(), from: LatLon? = null): List<Stop> {
         val q = normalize(query.trim())
-        if (q.isEmpty()) return emptyList()
-        val all = _stops.value
+        val all = _stops.value.filter(filter::matches)
+        if (q.isEmpty()) return if (from != null) sortByDistance(all, from) else all.sortedBy { it.searchKey }
         val tokens = q.split(Regex("\\s+"))
         val byCodePrefix = all.filter { it.code.startsWith(q, ignoreCase = true) }
         val byName = all.filter { s -> tokens.all { s.searchKey.contains(it) } }
             .sortedBy { s -> if (s.searchKey.startsWith(q)) 0 else 1 }
-        return (byCodePrefix + byName).distinctBy { it.code }.take(limit)
+        return (byCodePrefix + byName).distinctBy { it.code }
     }
 
     // ---------- Vicine ----------
 
-    fun nearby(lat: Double, lon: Double, limit: Int = 40): List<NearbyStop> =
-        _stops.value.asSequence()
-            .map { NearbyStop(it, haversine(lat, lon, it.lat, it.lon)) }
-            .sortedBy { it.distanceMeters }
-            .take(limit)
-            .toList()
+    fun nearby(from: LatLon): List<Stop> = sortByDistance(_stops.value, from).take(40)
+
+    private fun sortByDistance(stops: List<Stop>, from: LatLon): List<Stop> =
+        stops.map { it to (it.distanceFrom(from) ?: Double.MAX_VALUE) }.sortedBy { it.second }.map { it.first }
 
     // ---------- Impostazioni / aggiornamento ----------
 
     private fun readSettings() = SettingsState(
+        favoriteDistance = prefs.favoriteDistance,
         autoUpdate = prefs.autoUpdate,
         wifiOnly = prefs.wifiOnly,
         contact = prefs.contact,
@@ -147,6 +197,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         lastUpdateMillis = prefs.lastUpdateMillis,
     )
 
+    fun setFavoriteDistance(v: Boolean) { prefs.favoriteDistance = v; _settings.value = readSettings() }
     fun setAutoUpdate(v: Boolean) { prefs.autoUpdate = v; _settings.value = readSettings() }
     fun setWifiOnly(v: Boolean) { prefs.wifiOnly = v; _settings.value = readSettings() }
     fun setContact(v: String) { prefs.contact = v; _settings.value = readSettings() }

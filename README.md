@@ -9,12 +9,13 @@ L'APK finisce in `app/build/outputs/apk/release/app-release.apk`.
 
 ## Struttura
 - `data/StopsUpdater.kt` – scarica il GTFS solo se è cambiato (If-None-Match/ETag) e lo legge in streaming
-- `data/Lines.kt` – ricava dal GTFS le linee di ogni fermata
+- `data/Network.kt` – ricava dal GTFS le linee di ogni fermata, con gestore, tipo e mezzo
 - `data/Stops.kt` – parser CSV (gestisce i nomi tra virgolette), distanza
 - `AppViewModel.kt` – preferiti, ricerca, fermate vicine, controllo giornaliero
 - `ui/AppLayout.kt` – un pannello sui telefoni, due sugli schermi grandi
+- `ui/StopsMap.kt`, `ui/StopClusters.kt` – mappa OpenStreetMap (osmdroid) con le fermate raggruppate
 - `ui/` – schermate, toolbar flottante, WebView realtime
-- `assets/stops.txt`, `assets/lines.txt` – copia iniziale di fermate e linee, così l'app funziona subito anche offline
+- `assets/stops.txt`, `assets/network.txt` – copia iniziale di fermate e linee, così l'app funziona subito anche offline
 
 ## Pubblicare una versione
 1. Aggiorna `versionCode` e `versionName` in `app/build.gradle.kts`.

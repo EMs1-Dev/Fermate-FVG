@@ -8,17 +8,17 @@ enum class Intro { None, Welcome, WhatsNew }
  * Da riscrivere a ogni versione insieme a CHANGELOG.md: un test controlla che entrambi corrispondano a versionName.
  */
 object WhatsNew {
-    const val version = "1.2"
+    const val version = "1.3"
 
     val news = listOf(
-        "Accanto al codice di ogni fermata trovi le linee che ci passano",
-        "Scegli la schermata iniziale tra Preferiti e Vicine: sarà anche la prima nella barra in basso",
-        "Su tablet e pieghevoli la fermata si apre a destra, mentre a sinistra continui a scorrere l'elenco",
+        "Mappa delle fermate: apri Cerca e tocca Mappa",
+        "Filtri nella ricerca per linea, gestore, urbane o extraurbane, autobus, tram o battello",
+        "Personalizza i preferiti con la matita in alto a destra: ordine, nome e icona",
+        "Distanza anche nei preferiti e nella ricerca. Nei preferiti si toglie dalle Impostazioni",
+        "Icona del tram per le fermate della tramvia di Opicina, e del battello per Trieste–Muggia",
     )
 
-    val fixes = listOf(
-        "Con il telefono in orizzontale i contenuti non finiscono più sotto la fotocamera o i tasti di sistema",
-    )
+    val fixes = emptyList<String>()
 
     /**
      * [seen] è l'ultima versione di cui si è chiuso il banner, 0 se mai registrata.

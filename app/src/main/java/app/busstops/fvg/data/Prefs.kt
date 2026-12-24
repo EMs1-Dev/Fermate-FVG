@@ -2,6 +2,9 @@ package app.busstops.fvg.data
 
 import android.content.Context
 
+/** Personalizzazione di una fermata preferita; null = valore originale. */
+data class FavoriteStyle(val name: String? = null, val icon: String? = null)
+
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -53,7 +56,21 @@ class Prefs(context: Context) {
     /** Vero se l'app ha già salvato qualcosa in passato (anche ripristinato da un backup). */
     val hasData: Boolean get() = sp.all.isNotEmpty()
 
-    /** Codici delle fermate preferite, nell'ordine in cui sono state salvate. */
+    /** Mostra la distanza anche nei preferiti. */
+    var favoriteDistance: Boolean
+        get() = sp.getBoolean("favorite_distance", true)
+        set(v) = sp.edit().putBoolean("favorite_distance", v).apply()
+
+    /** Nome e icona scelti per una fermata preferita. Restano anche se si toglie il cuore, così rimettendolo si ritrovano. */
+    fun favoriteStyle(code: String) = FavoriteStyle(
+        name = sp.getString("fav_name_$code", null),
+        icon = sp.getString("fav_icon_$code", null),
+    )
+
+    fun setFavoriteStyle(code: String, style: FavoriteStyle) =
+        sp.edit().putString("fav_name_$code", style.name).putString("fav_icon_$code", style.icon).apply()
+
+    /** Codici delle fermate preferite, nell'ordine scelto dall'utente. */
     var favorites: List<String>
         get() = (sp.getString("favorites", "") ?: "").split(',').filter { it.isNotBlank() }
         set(v) = sp.edit().putString("favorites", v.joinToString(",")).apply()
