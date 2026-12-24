@@ -14,6 +14,8 @@ L'APK finisce in `app/build/outputs/apk/release/app-release.apk`.
 - `AppViewModel.kt` – preferiti, ricerca, fermate vicine, controllo giornaliero
 - `ui/AppLayout.kt` – un pannello sui telefoni, due sugli schermi grandi
 - `ui/StopsMap.kt`, `ui/StopClusters.kt` – mappa OpenStreetMap (osmdroid) con le fermate raggruppate
+- `ui/PullToRefresh.kt` – trascinamento per aggiornare in Vicine
+- `ui/Blur.kt` – sfocatura dietro la toolbar (Haze, da Android 12L)
 - `ui/` – schermate, toolbar flottante, WebView realtime
 - `assets/stops.txt`, `assets/network.txt` – copia iniziale di fermate e linee, così l'app funziona subito anche offline
 
@@ -22,3 +24,15 @@ L'APK finisce in `app/build/outputs/apk/release/app-release.apk`.
 2. Aggiungi la sezione `## <versione> - <data>` in `CHANGELOG.md`: diventa il testo della release su GitHub.
 3. Aggiorna i testi del banner in `WhatsNew.kt`.
 4. Fai il push del tag `v<versione>`: GitHub Actions esegue i test, compila l'APK e pubblica la release.
+
+## Licenza
+Copyright © 2026 EMs1-Dev
+
+Fermate FVG è software libero: puoi usarlo, modificarlo e ridistribuirlo secondo i termini della [GNU General Public License, versione 3](LICENSE). Chi ne distribuisce una versione modificata deve pubblicarne il codice con la stessa licenza. Il programma è fornito senza alcuna garanzia.
+
+La licenza riguarda il codice dell'app, non i dati e i componenti di terzi:
+- fermate e linee (`app/src/main/assets`): BusOne e fonti originali TPL FVG, NAP/CCISS, © OpenStreetMap contributors (ODbL 1.0), con i [termini di BusOne](https://proxy.busone.app/#data-terms);
+- mappa: © OpenStreetMap contributors;
+- librerie: AndroidX e Jetpack Compose, Material Icons, ZXing Android Embedded, osmdroid, Reorderable e Haze, tutte con licenza Apache 2.0.
+
+App non ufficiale, non collegata a TPL FVG né alle aziende di trasporto.

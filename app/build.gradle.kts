@@ -12,8 +12,8 @@ android {
         applicationId = "app.busstops.fvg"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
     }
 
     // Chiave di rilascio letta dalle variabili d'ambiente (in GitHub Actions arrivano dai Secrets).
@@ -62,5 +62,6 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0") // scanner QR
     implementation("org.osmdroid:osmdroid-android:6.1.20") // mappa OpenStreetMap
     implementation("sh.calvin.reorderable:reorderable:2.4.0") // trascinamento per riordinare i preferiti
+    implementation("dev.chrisbanes.haze:haze:1.4.0") // sfocatura dietro la toolbar
     testImplementation("junit:junit:4.13.2")
 }

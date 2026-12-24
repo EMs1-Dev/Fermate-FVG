@@ -49,10 +49,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.busstops.fvg.R
 import app.busstops.fvg.data.FavoriteStyle
 import app.busstops.fvg.data.Stop
+import dev.chrisbanes.haze.HazeState
 
 enum class Tab(val label: String, val icon: ImageVector) {
     Favorites("Preferiti", Icons.Filled.Favorite),
@@ -72,16 +74,16 @@ enum class Tab(val label: String, val icon: ImageVector) {
 
 /** Barra di navigazione flottante a forma di pillola. */
 @Composable
-fun FloatingToolbar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
+fun FloatingToolbar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit, behind: HazeState, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 10.dp,
-        tonalElevation = 3.dp,
     ) {
         Row(
-            Modifier.padding(6.dp),
+            Modifier.frostedGlass(behind).padding(6.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -188,15 +190,15 @@ fun StopRow(
 fun FavoriteStyle.iconFor(stop: Stop): ImageVector = StopIcon.of(icon)?.icon ?: stop.mode.icon
 
 @Composable
-fun StopIconBox(icon: ImageVector) {
+fun StopIconBox(icon: ImageVector, size: Dp = 44.dp, description: String? = null) {
     Box(
         Modifier
-            .size(44.dp)
+            .size(size)
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        Icon(icon, description, tint = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 

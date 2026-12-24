@@ -4,6 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +45,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -83,8 +88,9 @@ fun StopList(
     selectedCode: String?,
     from: LatLon? = null,
     styles: Map<String, FavoriteStyle> = emptyMap(),
+    state: LazyListState = rememberLazyListState(),
 ) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = listBottomPadding()) {
+    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = listBottomPadding()) {
         items(stops, key = { it.code }) { s ->
             StopRow(
                 stop = s,
@@ -122,7 +128,14 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, selectedCode: String?
     val nearby = remember(position, stops) { position?.let(vm::nearby).orEmpty() }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Vicine", if (nearby.isNotEmpty()) "Le fermate più vicine a te" else null) {
+        ScreenHeader(
+            "Vicine",
+            when {
+                nearby.isEmpty() -> null
+                location.failed -> "Posizione non aggiornata: riprova"
+                else -> "Le fermate più vicine a te"
+            },
+        ) {
             if (access.granted) {
                 IconButton(onClick = vm::locate, enabled = !location.locating) {
                     Icon(Icons.Filled.Refresh, "Aggiorna posizione")
@@ -151,13 +164,24 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, selectedCode: String?
             ) {
                 FilledTonalButton(onClick = vm::locate) { Text("Riprova") }
             }
-            else -> StopList(nearby, favorites, vm, onOpen, selectedCode, from = position)
+            else -> {
+                val list = rememberLazyListState()
+                // Se si è in cima, dopo un aggiornamento si resta sulla fermata più vicina.
+                DisposableEffect(nearby) {
+                    if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
+                    onDispose { }
+                }
+                PullToRefresh(busy = location.locating, onRefresh = vm::locate) {
+                    StopList(nearby, favorites, vm, onOpen, selectedCode, from = position, state = list)
+                }
+            }
         }
     }
 }
 
 // ---------------- Impostazioni ----------------
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     val s by vm.settings.collectAsStateWithLifecycle()
@@ -287,8 +311,14 @@ fun SettingsScreen(vm: AppViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row {
+                Text(
+                    "Software libero con licenza GNU GPL 3.0, senza alcuna garanzia.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow {
                     TextButton(onClick = vm::openWhatsNew) { Text("Novità") }
+                    TextButton(onClick = { uri.openUri("https://github.com/EMs1-Dev/Fermate-FVG") }) { Text("Codice e licenza") }
                     TextButton(onClick = { uri.openUri("https://tplfvg.it") }) { Text("tplfvg.it") }
                     TextButton(onClick = { uri.openUri("https://proxy.busone.app/#data-terms") }) { Text("Termini dati") }
                 }

@@ -2,6 +2,18 @@
 
 Le novità di ogni versione di Fermate FVG. La sezione della versione pubblicata diventa il testo della release su GitHub.
 
+## 1.4 - 2026-12-24
+
+### Novità
+- Filtro delle linee più ordinato: sotto la ricerca ci sono "Tutte le linee" e un sottomenu per ogni gestore (APT Gorizia, Arriva Udine, ATAP Pordenone, Trieste Trasporti). La linea 2 e la 1M hanno accanto l'icona del tram e del battello.
+- In Vicine si aggiorna la posizione trascinando l'elenco verso il basso: un autobus percorre la sua linea fino al capolinea.
+- Il contenuto sfuma dietro la barra in basso, che ora ha un effetto vetro. La sfocatura richiede Android 12L o successivo; sulle versioni precedenti resta la sfumatura.
+- L'app è software libero con licenza GNU GPL 3.0.
+
+### Problemi risolti
+- Dopo un aggiornamento della posizione, Vicine resta in cima sulla fermata più vicina.
+- Vicine avvisa se la nuova posizione non arriva, invece di lasciare in silenzio quella vecchia.
+
 ## 1.3 - 2026-12-24
 
 ### Novità

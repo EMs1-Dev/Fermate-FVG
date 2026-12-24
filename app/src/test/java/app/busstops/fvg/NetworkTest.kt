@@ -10,6 +10,7 @@ import app.busstops.fvg.data.Operator
 import app.busstops.fvg.data.Stop
 import app.busstops.fvg.data.StopFilter
 import app.busstops.fvg.data.StopsParser
+import app.busstops.fvg.data.byOperator
 import app.busstops.fvg.ui.clusterStops
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,5 +94,13 @@ class NetworkTest {
         }
         assertTrue(clusterStops(stops, 8).size < 100)
         assertEquals(24, clusterStops(stops.filter { it.mode == Mode.Tram }, 8).size)
+    }
+
+    @Test
+    fun `linee divise per gestore in ordine alfabetico, sconosciuti in fondo`() {
+        fun line(id: String) = Line(id, "", true, Mode.Bus)
+        val groups = listOf("Z9", "T2", "X1", "G1", "T10", "P1").map(::line).byOperator()
+        assertEquals(listOf(Operator.Gorizia, Operator.Udine, Operator.Pordenone, Operator.Trieste, null), groups.keys.toList())
+        assertEquals(listOf("T2", "T10"), groups[Operator.Trieste]!!.map { it.id })
     }
 }

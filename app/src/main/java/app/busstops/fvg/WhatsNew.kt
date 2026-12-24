@@ -8,17 +8,18 @@ enum class Intro { None, Welcome, WhatsNew }
  * Da riscrivere a ogni versione insieme a CHANGELOG.md: un test controlla che entrambi corrispondano a versionName.
  */
 object WhatsNew {
-    const val version = "1.3"
+    const val version = "1.4"
 
     val news = listOf(
-        "Mappa delle fermate: apri Cerca e tocca Mappa",
-        "Filtri nella ricerca per linea, gestore, urbane o extraurbane, autobus, tram o battello",
-        "Personalizza i preferiti con la matita in alto a destra: ordine, nome e icona",
-        "Distanza anche nei preferiti e nella ricerca. Nei preferiti si toglie dalle Impostazioni",
-        "Icona del tram per le fermate della tramvia di Opicina, e del battello per Trieste–Muggia",
+        "Filtro delle linee più ordinato: ogni gestore ha il suo sottomenu, e tram e battello hanno la loro icona",
+        "In Vicine trascina l'elenco verso il basso per aggiornare la posizione",
+        "Il contenuto sfuma dietro la barra in basso, ora effetto vetro",
+        "L'app è software libero, con licenza GNU GPL 3.0",
     )
 
-    val fixes = emptyList<String>()
+    val fixes = listOf(
+        "Aggiornando la posizione, Vicine resta sulla fermata più vicina e avvisa se la posizione non arriva",
+    )
 
     /**
      * [seen] è l'ultima versione di cui si è chiuso il banner, 0 se mai registrata.

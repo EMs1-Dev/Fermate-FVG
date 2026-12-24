@@ -47,6 +47,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.busstops.fvg.AppViewModel
 import app.busstops.fvg.Intro
 import app.busstops.fvg.data.Mode
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 
 /**
  * Due pannelli affiancati quando ognuno ha spazio a sufficienza: tablet e pieghevoli aperti,
@@ -151,15 +153,19 @@ private fun ListPane(
     modifier: Modifier,
 ) {
     val pages = rememberSaveableStateHolder()
+    val content = remember { HazeState() }
     Box(modifier) {
-        pages.SaveableStateProvider(tab.name) {
-            when (tab) {
-                Tab.Favorites -> FavoritesScreen(vm, { onOpen(it.code) }, selectedCode)
-                Tab.Nearby -> NearbyScreen(vm, { onOpen(it.code) }, selectedCode)
-                Tab.Search -> SearchScreen(vm, { onOpen(it.code) }, onOpen, selectedCode)
-                Tab.Settings -> SettingsScreen(vm)
+        Box(Modifier.fillMaxSize().hazeSource(content)) {
+            pages.SaveableStateProvider(tab.name) {
+                when (tab) {
+                    Tab.Favorites -> FavoritesScreen(vm, { onOpen(it.code) }, selectedCode)
+                    Tab.Nearby -> NearbyScreen(vm, { onOpen(it.code) }, selectedCode)
+                    Tab.Search -> SearchScreen(vm, { onOpen(it.code) }, onOpen, selectedCode)
+                    Tab.Settings -> SettingsScreen(vm)
+                }
             }
         }
+        BottomBlur(content, Modifier.align(Alignment.BottomCenter))
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -176,7 +182,7 @@ private fun ListPane(
                 if (banner == Intro.Welcome) WelcomeBanner(vm::dismissIntro, space)
                 else WhatsNewBanner(vm::dismissIntro, space)
             }
-            FloatingToolbar(tabs, selected = tab, onSelect = onTab)
+            FloatingToolbar(tabs, selected = tab, onSelect = onTab, behind = content)
         }
     }
 }

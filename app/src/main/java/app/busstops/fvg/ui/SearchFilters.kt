@@ -1,5 +1,8 @@
 package app.busstops.fvg.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,13 +16,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,11 +42,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.busstops.fvg.data.Line
 import app.busstops.fvg.data.Mode
 import app.busstops.fvg.data.Operator
 import app.busstops.fvg.data.StopFilter
+import app.busstops.fvg.data.byOperator
 import app.busstops.fvg.data.normalize
 
 val StopFilterSaver = listSaver<StopFilter, String>(
@@ -98,6 +112,7 @@ fun FilterBar(filter: StopFilter, lines: List<Line>, onChange: (StopFilter) -> U
     if (pickLine) {
         LinePicker(
             lines = remember(lines, filter) { lines.filter(filter.copy(line = null)::matches) },
+            selected = line,
             onPick = {
                 pickLine = false
                 onChange(filter.copy(line = it?.id))
@@ -148,14 +163,22 @@ private fun <T> FilterMenu(
     }
 }
 
+/** Scelta della linea: ricerca, "Tutte le linee" e un sottomenu per ogni gestore. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LinePicker(lines: List<Line>, onPick: (Line?) -> Unit, onClose: () -> Unit) {
+private fun LinePicker(lines: List<Line>, selected: Line?, onPick: (Line?) -> Unit, onClose: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
-    val shown = remember(lines, query) {
+    val searching = query.isNotBlank()
+    val groups = remember(lines, query) {
         val q = normalize(query.trim())
         val (byLabel, others) = lines.partition { normalize(it.label).startsWith(q) }
-        byLabel + others.filter { normalize(it.name).contains(q) }
+        (byLabel + others.filter { normalize(it.name).contains(q) }).byOperator()
     }
+    // Si parte con i sottomenu chiusi, tranne quello della linea già scelta o se il gestore è uno solo.
+    var open by rememberSaveable {
+        mutableStateOf(listOfNotNull(if (groups.size == 1) groups.keys.first().title() else selected?.operator?.title()))
+    }
+
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Scegli una linea") },
@@ -170,28 +193,74 @@ private fun LinePicker(lines: List<Line>, onPick: (Line?) -> Unit, onClose: () -
                     singleLine = true,
                     shape = RoundedCornerShape(28.dp),
                 )
-                if (shown.isEmpty()) Text("Nessuna linea trovata")
-                LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                    items(shown, key = { it.id }) { line ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onPick(line) }.padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.widthIn(min = 40.dp), contentAlignment = Alignment.Center) { LineBadge(line.label) }
-                            Column {
-                                Text(line.name, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    listOfNotNull(line.operator?.label, if (line.urban) "Urbana" else "Extraurbana").joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
+                FilledTonalButton(onClick = { onPick(null) }, Modifier.fillMaxWidth()) { Text("Tutte le linee") }
+                if (groups.isEmpty()) Text("Nessuna linea trovata")
+                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 400.dp)) {
+                    groups.forEach { (operator, groupLines) ->
+                        val title = operator.title()
+                        // Durante la ricerca i risultati sono sempre in vista.
+                        val expanded = searching || title in open
+                        stickyHeader(key = title) {
+                            OperatorHeader(
+                                title, groupLines.size, expanded,
+                                onToggle = { open = if (title in open) open - title else open + title }.takeIf { !searching },
+                            )
+                        }
+                        if (expanded) items(groupLines, key = { it.id }) { line ->
+                            LineItem(line, line.id == selected?.id, Modifier.animateItem()) { onPick(line) }
                         }
                     }
                 }
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Chiudi") } },
-        dismissButton = { TextButton(onClick = { onPick(null) }) { Text("Tutte le linee") } },
     )
+}
+
+private fun Operator?.title() = this?.label ?: "Altri gestori"
+
+/** Titolo di un sottomenu; resta in vista mentre si scorrono le sue linee. */
+@Composable
+private fun OperatorHeader(title: String, count: Int, expanded: Boolean, onToggle: (() -> Unit)?) {
+    val arrow by animateFloatAsState(if (expanded) 180f else 0f, label = "arrow")
+    Box(Modifier.background(AlertDialogDefaults.containerColor).padding(vertical = 4.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable(enabled = onToggle != null, role = Role.Button) { onToggle?.invoke() }
+                .semantics { stateDescription = if (expanded) "Aperto" else "Chiuso" }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                Text(if (count == 1) "1 linea" else "$count linee", style = MaterialTheme.typography.bodySmall)
+            }
+            if (onToggle != null) Icon(Icons.Filled.ExpandMore, null, Modifier.rotate(arrow))
+        }
+    }
+}
+
+@Composable
+private fun LineItem(line: Line, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .selectable(selected, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.widthIn(min = 40.dp), contentAlignment = Alignment.Center) { LineBadge(line.label) }
+        Column(Modifier.weight(1f)) {
+            Text(line.name, style = MaterialTheme.typography.bodyMedium)
+            Text(if (line.urban) "Urbana" else "Extraurbana", style = MaterialTheme.typography.bodySmall)
+        }
+        // Il tram di Opicina e il battello per Muggia si riconoscono a colpo d'occhio.
+        if (line.mode != Mode.Bus) StopIconBox(line.mode.icon, size = 36.dp, description = line.mode.label())
+    }
 }

@@ -4,10 +4,10 @@ import java.io.InputStream
 
 /** Azienda del consorzio TPL FVG che gestisce la linea: è la lettera iniziale dei percorsi nel GTFS (es. T17). */
 enum class Operator(val code: Char, val label: String, val area: String) {
-    Trieste('T', "Trieste Trasporti", "Zona di Trieste"),
     Gorizia('G', "APT Gorizia", "Zona di Gorizia"),
     Udine('X', "Arriva Udine", "Zona di Udine"),
     Pordenone('P', "ATAP Pordenone", "Zona di Pordenone"),
+    Trieste('T', "Trieste Trasporti", "Zona di Trieste"),
 }
 
 enum class Mode { Bus, Tram, Boat }
@@ -23,6 +23,10 @@ data class Line(
     val label: String get() = id.drop(1)
     val operator: Operator? get() = Operator.entries.find { it.code == id.first() }
 }
+
+/** Linee divise per gestore, nell'ordine di [Operator]; in fondo quelle di un gestore sconosciuto (null). */
+fun List<Line>.byOperator(): Map<Operator?, List<Line>> =
+    groupBy { it.operator }.toSortedMap(compareBy { it?.ordinal ?: Int.MAX_VALUE })
 
 /** Linee della rete e linee che servono ogni fermata (per stop_id, in ordine crescente). */
 data class Network(val lines: List<Line>, val byStop: Map<String, List<Line>>)
