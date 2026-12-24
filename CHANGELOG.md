@@ -1,0 +1,36 @@
+# Changelog
+
+Le novità di ogni versione di Fermate FVG. La sezione della versione pubblicata diventa il testo della release su GitHub.
+
+## 1.2 - 2026-12-24
+
+### Novità
+- Accanto al codice di ogni fermata compaiono, in ordine crescente, le linee che ci passano. Nella pagina della fermata c'è l'elenco completo.
+- Schermata iniziale a scelta tra Preferiti e Vicine: l'app la chiede al primo avvio e si cambia dalle Impostazioni. È anche la prima nella barra in basso.
+- Su tablet e pieghevoli aperti la fermata si apre nella metà destra dello schermo, mentre a sinistra si continua a usare l'elenco.
+- Banner di benvenuto alla prima apertura dopo l'installazione.
+
+### Problemi risolti
+- Con il telefono in orizzontale i contenuti non finiscono più sotto la fotocamera o i tasti di sistema.
+
+## 1.1 - 2026-12-24
+
+### Novità
+- L'app ora si chiama Fermate FVG.
+- Scansione del QR sul foglio degli orari dalla barra di ricerca.
+- Pulsante accanto al cuore per raggiungere la fermata con l'app di mappe predefinita.
+- Banner con le novità al primo avvio dopo un aggiornamento.
+
+### Problemi risolti
+- La ricerca trova anche i codici con lettere, come 30I02.
+- Tornando da una fermata, la ricerca e la posizione nella lista restano come le avevi lasciate.
+- Vicine si aggiorna da sola dopo aver dato il permesso dalle impostazioni di sistema.
+- All'avvio non compare più per un attimo "Nessuna fermata salvata".
+
+## 1.0 - 2026-12-23
+
+Prima versione, con il nome Bus Stops for TPL FVG.
+
+- Fermate preferite, vicine con il GPS e ricerca per nome o codice.
+- Orari in tempo reale di ogni fermata dentro l'app.
+- Elenco delle fermate aggiornato automaticamente, al massimo una volta al giorno.

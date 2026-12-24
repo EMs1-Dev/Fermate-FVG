@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +48,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -99,6 +104,7 @@ private fun StopList(
     favorites: List<String>,
     vm: AppViewModel,
     onOpen: (Stop) -> Unit,
+    selectedCode: String?,
     distances: Map<String, Double> = emptyMap(),
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listBottomPadding()) {
@@ -109,6 +115,7 @@ private fun StopList(
                 onClick = { onOpen(s) },
                 onToggleFavorite = { vm.toggleFavorite(s.code) },
                 distanceMeters = distances[s.code],
+                selected = s.code == selectedCode,
             )
         }
     }
@@ -117,7 +124,7 @@ private fun StopList(
 // ---------------- Preferiti ----------------
 
 @Composable
-fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
+fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, selectedCode: String? = null) {
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val stops by vm.stops.collectAsStateWithLifecycle()
     val loaded by vm.loaded.collectAsStateWithLifecycle()
@@ -139,7 +146,7 @@ fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
                 "Tocca il cuore accanto a una fermata in Vicine o Cerca per trovarla qui.",
             )
         } else {
-            StopList(favStops, favorites, vm, onOpen)
+            StopList(favStops, favorites, vm, onOpen, selectedCode)
         }
     }
 }
@@ -147,7 +154,7 @@ fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
 // ---------------- Vicine ----------------
 
 @Composable
-fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
+fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, selectedCode: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
@@ -240,7 +247,7 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
                 FilledTonalButton(onClick = { locate() }) { Text("Riprova") }
             }
             else -> StopList(
-                nearby.map { it.stop }, favorites, vm, onOpen,
+                nearby.map { it.stop }, favorites, vm, onOpen, selectedCode,
                 distances = nearby.associate { it.stop.code to it.distanceMeters },
             )
         }
@@ -250,7 +257,7 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit) {
 // ---------------- Cerca ----------------
 
 @Composable
-fun SearchScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onOpenCode: (String) -> Unit) {
+fun SearchScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onOpenCode: (String) -> Unit, selectedCode: String? = null) {
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val stops by vm.stops.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
@@ -309,7 +316,7 @@ fun SearchScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onOpenCode: (String) 
             )
             results.isEmpty() -> EmptyState(Icons.Filled.Search, "Nessun risultato", "Prova con un altro nome o codice.")
             // Una ricerca nuova riparte dall'inizio della lista.
-            else -> key(query) { StopList(results, favorites, vm, onOpen) }
+            else -> key(query) { StopList(results, favorites, vm, onOpen, selectedCode) }
         }
     }
 }
@@ -364,12 +371,33 @@ fun SettingsScreen(vm: AppViewModel) {
         ScreenHeader("Impostazioni")
         Column(
             Modifier
-                .fillMaxSize()
+                .fillMaxHeight()
+                .widthIn(max = 640.dp)
+                .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(listBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SettingsCard("Schermata iniziale") {
+                val start by vm.startTab.collectAsStateWithLifecycle()
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    Tab.startChoices.forEachIndexed { i, tab ->
+                        SegmentedButton(
+                            selected = tab == (start ?: Tab.startChoices.first()),
+                            onClick = { vm.setStartTab(tab) },
+                            shape = SegmentedButtonDefaults.itemShape(i, Tab.startChoices.size),
+                        ) { Text(tab.label) }
+                    }
+                }
+                Text(
+                    "Si apre all'avvio dell'app ed è la prima nella barra in basso.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             SettingsCard("Dati delle fermate") {
                 InfoLine("Fermate caricate", "${stops.size}")
                 InfoLine("Ultimo controllo", when_(s.lastCheckMillis))
@@ -397,7 +425,7 @@ fun SettingsScreen(vm: AppViewModel) {
             SettingsCard("Aggiornamento automatico") {
                 SwitchLine(
                     "Controlla una volta al giorno",
-                    "Alla prima apertura del giorno verifica se le fermate sono cambiate (ETag) e scarica solo se ci sono novità.",
+                    "Alla prima apertura del giorno verifica se fermate e linee sono cambiate (ETag) e scarica solo se ci sono novità.",
                     s.autoUpdate, vm::setAutoUpdate,
                 )
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
@@ -443,7 +471,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 Text(
                     "App non ufficiale per uso personale. Orari in tempo reale da realtime.tplfvg.it. " +
-                        "Dati fermate: TPL FVG, NAP/CCISS, © OpenStreetMap contributors (ODbL 1.0), tramite proxy.busone.app.",
+                        "Fermate e linee: BusOne (https://busone.app) e fonti originali TPL FVG, NAP/CCISS, © OpenStreetMap contributors (ODbL 1.0).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

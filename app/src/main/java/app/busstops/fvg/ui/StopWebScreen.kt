@@ -5,13 +5,20 @@ import android.graphics.Bitmap
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Refresh
@@ -29,10 +36,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.busstops.fvg.R
 import app.busstops.fvg.data.Stop
@@ -41,7 +50,14 @@ import app.busstops.fvg.data.StopLink
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StopWebScreen(stop: Stop, isFavorite: Boolean, onToggleFavorite: () -> Unit, onBack: () -> Unit) {
+fun StopWebScreen(
+    stop: Stop,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onBack: () -> Unit,
+    /** Vero se accanto è visibile l'elenco: il pulsante chiude il pannello invece di tornare indietro. */
+    besideList: Boolean = false,
+) {
     val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -56,7 +72,10 @@ fun StopWebScreen(stop: Stop, isFavorite: Boolean, onToggleFavorite: () -> Unit,
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             navigationIcon = {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro") }
+                IconButton(onClick = onBack) {
+                    if (besideList) Icon(Icons.Filled.Close, "Chiudi")
+                    else Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro")
+                }
             },
             title = {
                 Column {
@@ -84,6 +103,25 @@ fun StopWebScreen(stop: Stop, isFavorite: Boolean, onToggleFavorite: () -> Unit,
                 }
             },
         )
+        if (stop.lines.isNotEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (stop.lines.size == 1) "Linea" else "Linee",
+                    Modifier.padding(end = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                stop.lines.forEach { LineBadge(it) }
+            }
+        }
         Box(Modifier.fillMaxSize().navigationBarsPadding()) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),

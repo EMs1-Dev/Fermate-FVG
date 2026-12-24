@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,10 +39,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,11 +60,20 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Nearby("Vicine", Icons.Filled.LocationOn),
     Search("Cerca", Icons.Filled.Search),
     Settings("Impostazioni", Icons.Filled.Settings),
+    ;
+
+    companion object {
+        /** Schede che si possono scegliere come schermata iniziale. */
+        val startChoices = listOf(Favorites, Nearby)
+
+        /** Ordine nella barra: prima la schermata iniziale, poi l'altra, Cerca e Impostazioni. */
+        fun ordered(start: Tab): List<Tab> = listOf(start) + entries.filter { it != start }
+    }
 }
 
 /** Barra di navigazione flottante a forma di pillola. */
 @Composable
-fun FloatingToolbar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
+fun FloatingToolbar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = CircleShape,
@@ -70,7 +86,7 @@ fun FloatingToolbar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier =
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Tab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 val isSel = tab == selected
                 val bg by animateColorAsState(
                     if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent, label = "bg",
@@ -123,7 +139,8 @@ fun ScreenHeader(title: String, subtitle: String? = null, action: @Composable ((
     }
 }
 
-/** Una fermata: icona, codice, nome/luogo e pulsanti per raggiungerla e salvarla. */
+@OptIn(ExperimentalLayoutApi::class)
+/** Una fermata: icona, codice con le linee, nome/luogo e pulsanti per raggiungerla e salvarla. */
 @Composable
 fun StopRow(
     stop: Stop,
@@ -131,11 +148,14 @@ fun StopRow(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     distanceMeters: Double? = null,
+    selected: Boolean = false,
 ) {
     val context = LocalContext.current
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(onClick = onClick).semantics { if (selected) this.selected = true },
+        colors = ListItemDefaults.colors(
+            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        ),
         leadingContent = {
             Box(
                 Modifier
@@ -152,12 +172,24 @@ fun StopRow(
             }
         },
         overlineContent = {
-            Text(
-                stop.code,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            FlowRow(
+                Modifier.padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    stop.code,
+                    Modifier.padding(end = 4.dp).align(Alignment.CenterVertically),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                // Le autostazioni superano le 50 linee: l'elenco completo è nella pagina della fermata.
+                val shown = if (stop.lines.size <= MAX_LINES) stop.lines else stop.lines.take(MAX_LINES - 1)
+                shown.forEach { LineBadge(it) }
+                val more = stop.lines.size - shown.size
+                if (more > 0) LineBadge("+$more", "e altre $more linee")
+            }
         },
         headlineContent = { Text(stop.name, maxLines = 3, overflow = TextOverflow.Ellipsis) },
         supportingContent = distanceMeters?.let { d -> { Text(formatDistance(d)) } },
@@ -183,11 +215,34 @@ fun StopRow(
     )
 }
 
+private const val MAX_LINES = 12
+
+/** Numero di una linea. */
+@Composable
+fun LineBadge(line: String, description: String = "linea $line") {
+    Text(
+        line,
+        Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(horizontal = 5.dp, vertical = 1.dp)
+            .semantics { contentDescription = description },
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
 fun formatDistance(m: Double): String =
     if (m < 1000) "${m.toInt()} m" else String.format(java.util.Locale.ITALY, "%.1f km", m / 1000)
 
 @Composable
-fun EmptyState(icon: ImageVector, title: String, message: String, action: @Composable (() -> Unit)? = null) {
+fun EmptyState(icon: ImageVector, title: String, message: String, action: @Composable (() -> Unit)? = null) =
+    EmptyState(rememberVectorPainter(icon), title, message, action)
+
+@Composable
+fun EmptyState(icon: Painter, title: String, message: String, action: @Composable (() -> Unit)? = null) {
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center,

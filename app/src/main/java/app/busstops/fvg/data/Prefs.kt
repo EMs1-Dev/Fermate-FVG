@@ -35,6 +35,16 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_update_ms", 0L)
         set(v) = sp.edit().putLong("last_update_ms", v).apply()
 
+    /** Nome della scheda iniziale, null finché non è stata scelta. */
+    var startTab: String?
+        get() = sp.getString("start_tab", null)
+        set(v) = sp.edit().putString("start_tab", v).apply()
+
+    /** Vero dalla prima apertura dopo l'installazione finché non si chiude il benvenuto. */
+    var welcomePending: Boolean
+        get() = sp.getBoolean("welcome_pending", false)
+        set(v) = sp.edit().putBoolean("welcome_pending", v).apply()
+
     /** Ultimo versionCode di cui sono state viste le novità, 0 se mai registrato. */
     var lastSeenVersion: Int
         get() = sp.getInt("last_seen_version", 0)

@@ -3,21 +3,22 @@ package app.busstops.fvg.data
 import app.busstops.fvg.BuildConfig
 import java.io.BufferedInputStream
 import java.io.File
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 /**
- * Equivalente dello script bash: scarica gtfs.zip solo se l'ETag è cambiato
- * (If-None-Match → 304) ed estrae stops.txt. Lo zip non viene salvato su disco:
- * viene letto in streaming e la connessione si chiude appena stops.txt è estratto.
+ * Scarica gtfs.zip solo se l'ETag è cambiato (If-None-Match → 304), estrae stops.txt e
+ * ricava le linee di ogni fermata. Lo zip non viene salvato su disco: viene letto in
+ * streaming e la connessione si chiude appena letti i file che servono.
  */
 object StopsUpdater {
     private const val GTFS_URL = "https://proxy.busone.app/TPLFVG/gtfs.zip"
 
-    /** ETag del gtfs.zip da cui è stata estratta la copia di stops.txt inclusa nell'app. */
-    const val BUNDLED_ETAG = "\"843b265ae0783e4c3c42d94de79c18ddd8c33d3e29e878b5283536e95ce8f6fc\""
+    /** ETag del gtfs.zip da cui viene la copia dei dati inclusa nell'app. */
+    const val BUNDLED_ETAG = "\"ba6d8d4ff902e6d27c73828c309e1b19ef78d8dada985d0778e629b979c3a9ef\""
 
     sealed interface Result {
         data object NotModified : Result
@@ -26,7 +27,7 @@ object StopsUpdater {
         data class Error(val message: String) : Result
     }
 
-    fun check(repo: StopsRepository, prefs: Prefs, cacheDir: File, bundledHash: () -> String): Result {
+    fun check(repo: StopsRepository, prefs: Prefs, cacheDir: File): Result {
         val conn = (URL(GTFS_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 60_000
@@ -47,18 +48,22 @@ object StopsUpdater {
             }
             val newEtag = conn.getHeaderField("ETag")
             val tmp = File(cacheDir, "stops.txt.tmp")
-            var found = false
+            val linesBuilder = LinesBuilder()
+            val missing = mutableSetOf("stops.txt", "routes.txt", "trips.txt", "stop_times.txt")
             ZipInputStream(BufferedInputStream(conn.inputStream, 64 * 1024)).use { zis ->
-                while (true) {
+                while (missing.isNotEmpty()) {
                     val entry = zis.nextEntry ?: break
-                    if (entry.name.substringAfterLast('/') == "stops.txt") {
-                        tmp.outputStream().use { zis.copyTo(it) }
-                        found = true
-                        break
+                    val name = entry.name.substringAfterLast('/')
+                    when (name) {
+                        "stops.txt" -> tmp.outputStream().use { zis.copyTo(it) }
+                        "routes.txt" -> linesBuilder.readRoutes(zis)
+                        "trips.txt" -> linesBuilder.readTrips(zis)
+                        "stop_times.txt" -> linesBuilder.readStopTimes(zis)
                     }
+                    missing -= name
                 }
             }
-            if (!found) return Result.Error("stops.txt non trovato nello zip")
+            if ("stops.txt" in missing) return Result.Error("stops.txt non trovato nello zip")
 
             val parsed = tmp.inputStream().use { StopsParser.parse(it) }
             if (parsed.isEmpty()) {
@@ -66,16 +71,19 @@ object StopsUpdater {
                 return Result.Error("stops.txt scaricato non valido")
             }
 
-            val current = repo.localFile
-            val oldHash = if (current.exists()) sha256(current.inputStream()) else bundledHash()
-            val same = oldHash == sha256(tmp.inputStream())
-            if (same) tmp.delete() else {
-                if (!tmp.renameTo(current)) {
-                    tmp.copyTo(current, overwrite = true); tmp.delete()
-                }
+            val sameStops = sha256(repo.openStops()) == sha256(tmp.inputStream())
+            if (sameStops) tmp.delete() else replace(tmp, repo.stopsFile)
+
+            // Se il GTFS non permette di ricavare le linee restano quelle già note.
+            val lines = linesBuilder.build().takeIf { it.isNotEmpty() }?.let(LinesFile::write)
+            val sameLines = lines == null || lines == repo.linesText()
+            if (lines != null && !sameLines) {
+                val linesTmp = File(cacheDir, "lines.txt.tmp")
+                linesTmp.writeText(lines)
+                replace(linesTmp, repo.linesFile)
             }
             prefs.etag = newEtag
-            return if (same) Result.SameContent else Result.Updated(parsed.size)
+            return if (sameStops && sameLines) Result.SameContent else Result.Updated(parsed.size)
         } catch (e: Exception) {
             return Result.Error(e.message ?: e.javaClass.simpleName)
         } finally {
@@ -83,7 +91,14 @@ object StopsUpdater {
         }
     }
 
-    fun sha256(stream: java.io.InputStream): String {
+    private fun replace(from: File, to: File) {
+        if (!from.renameTo(to)) {
+            from.copyTo(to, overwrite = true)
+            from.delete()
+        }
+    }
+
+    private fun sha256(stream: InputStream): String {
         val md = MessageDigest.getInstance("SHA-256")
         stream.use { input ->
             val buf = ByteArray(64 * 1024)

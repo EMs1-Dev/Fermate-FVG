@@ -16,6 +16,8 @@ data class Stop(
     val name: String,
     val lat: Double,
     val lon: Double,
+    /** Linee che fermano qui, in ordine crescente. */
+    val lines: List<String> = emptyList(),
 ) {
     /** Nome normalizzato (minuscolo, senza accenti) per la ricerca. */
     val searchKey: String = normalize(name)
@@ -87,15 +89,20 @@ object StopsParser {
 }
 
 class StopsRepository(private val context: Context) {
-    val localFile: File get() = File(context.filesDir, "stops.txt")
+    val stopsFile: File get() = File(context.filesDir, "stops.txt")
+    val linesFile: File get() = File(context.filesDir, "lines.txt")
 
-    /** Legge il file scaricato se presente, altrimenti la copia inclusa nell'app. */
+    /** Per ogni file usa la copia scaricata se presente, altrimenti quella inclusa nell'app. */
     fun load(): List<Stop> {
-        val f = localFile
-        if (f.exists() && f.length() > 0) {
-            runCatching { f.inputStream().use { StopsParser.parse(it) } }
-                .getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
-        }
-        return context.assets.open("stops.txt").use { StopsParser.parse(it) }
+        val lines = LinesFile.read(linesText())
+        val stops = runCatching { openStops().use { StopsParser.parse(it) } }.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: context.assets.open("stops.txt").use { StopsParser.parse(it) }
+        return stops.map { it.copy(lines = lines[it.id].orEmpty()) }
     }
+
+    fun openStops(): InputStream = open(stopsFile)
+    fun linesText(): String = open(linesFile).use { it.bufferedReader().readText() }
+
+    private fun open(file: File): InputStream =
+        if (file.length() > 0) file.inputStream() else context.assets.open(file.name)
 }

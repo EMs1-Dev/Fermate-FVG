@@ -1,6 +1,6 @@
 # Crea una release su GitHub ogni volta che fai il push di un tag "v*" (es. v1.1):
 # controlla che il tag corrisponda a versionName, esegue i test, compila l'APK
-# firmato con la chiave di rilascio e lo allega alla release.
+# firmato con la chiave di rilascio e lo allega alla release, con le novità di CHANGELOG.md.
 name: Release
 
 on:
@@ -21,6 +21,15 @@ jobs:
           version=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Il tag è $GITHUB_REF_NAME ma versionName in app/build.gradle.kts è $version"
+            exit 1
+          fi
+
+      - name: Prepara le note di release da CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v title="## $version " '/^## /{found = index($0 " ", title) == 1; next} found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::In CHANGELOG.md manca la sezione \"## $version\""
             exit 1
           fi
 
@@ -57,6 +66,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           gh release create "$GITHUB_REF_NAME" "$apk" \
             --title "Fermate FVG ${GITHUB_REF_NAME#v}" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             --generate-notes \
             --verify-tag
 

@@ -11,6 +11,7 @@ import app.busstops.fvg.data.StopsRepository
 import app.busstops.fvg.data.StopsUpdater
 import app.busstops.fvg.data.haversine
 import app.busstops.fvg.data.normalize
+import app.busstops.fvg.ui.Tab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,8 +56,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _update = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val update: StateFlow<UpdateState> = _update.asStateFlow()
 
-    private val _showWhatsNew = MutableStateFlow(whatsNewPending())
-    val showWhatsNew: StateFlow<Boolean> = _showWhatsNew.asStateFlow()
+    private val _intro = MutableStateFlow(introAtLaunch())
+    val intro: StateFlow<Intro> = _intro.asStateFlow()
+
+    /** Schermata iniziale scelta dall'utente, null se non l'ha ancora scelta. */
+    private val _startTab = MutableStateFlow(Tab.startChoices.find { it.name == prefs.startTab })
+    val startTab: StateFlow<Tab?> = _startTab.asStateFlow()
 
     init {
         viewModelScope.launch { reload() }
@@ -74,22 +79,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Fermata da aprire; se un QR ha un codice non in elenco la pagina si apre comunque, senza coordinate. */
     fun stopToOpen(code: String): Stop = byCode[code] ?: Stop(code, code, "Fermata", Double.NaN, Double.NaN)
 
-    // ---------- Novità ----------
+    // ---------- Benvenuto e novità ----------
 
-    private fun whatsNewPending(): Boolean {
+    private fun introAtLaunch(): Intro {
         val app = getApplication<Application>()
         val info = app.packageManager.getPackageInfo(app.packageName, 0)
-        val usedBefore = info.lastUpdateTime > info.firstInstallTime || prefs.hasData
-        val show = WhatsNew.shouldShow(prefs.lastSeenVersion, BuildConfig.VERSION_CODE, usedBefore)
-        if (!show) prefs.lastSeenVersion = BuildConfig.VERSION_CODE
-        return show
+        // L'app salva dati già al primo avvio: se si chiude prima di toccare il benvenuto, va riproposto quello.
+        val fresh = prefs.welcomePending || (info.lastUpdateTime <= info.firstInstallTime && !prefs.hasData)
+        val intro = WhatsNew.intro(prefs.lastSeenVersion, BuildConfig.VERSION_CODE, fresh)
+        if (intro == Intro.Welcome) prefs.welcomePending = true
+        return intro
     }
 
-    fun openWhatsNew() { _showWhatsNew.value = true }
+    fun openWhatsNew() { _intro.value = Intro.WhatsNew }
 
-    fun dismissWhatsNew() {
+    fun dismissIntro() {
         prefs.lastSeenVersion = BuildConfig.VERSION_CODE
-        _showWhatsNew.value = false
+        prefs.welcomePending = false
+        _intro.value = Intro.None
+    }
+
+    // ---------- Schermata iniziale ----------
+
+    fun setStartTab(tab: Tab) {
+        prefs.startTab = tab.name
+        _startTab.value = tab
     }
 
     // ---------- Preferiti ----------
@@ -151,9 +165,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val app = getApplication<Application>()
             val result = withContext(Dispatchers.IO) {
-                StopsUpdater.check(repo, prefs, app.cacheDir) {
-                    app.assets.open("stops.txt").let(StopsUpdater::sha256)
-                }
+                StopsUpdater.check(repo, prefs, app.cacheDir)
             }
             val now = System.currentTimeMillis()
             if (result !is StopsUpdater.Result.Error) {
