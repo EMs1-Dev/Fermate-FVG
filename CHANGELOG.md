@@ -2,6 +2,13 @@
 
 Le novità di ogni versione di Fermate FVG. La sezione della versione pubblicata diventa il testo della release su GitHub.
 
+## 1.7 - 2026-12-25
+
+### Novità
+- La mappa ha una scheda tutta sua: Cerca resta per l'elenco, Mappa mostra tutte le fermate con più spazio, senza la barra di ricerca ma con i filtri per linea, gestore, tipo e mezzo.
+- I filtri di Cerca e Mappa sono indipendenti: ognuna ricorda i suoi.
+- Sugli schermi stretti la barra in basso si compatta per far posto alla quinta scheda.
+
 ## 1.6 - 2026-12-25
 
 ### Novità

@@ -18,7 +18,7 @@ class LayoutTest {
     }
 
     @Test fun toolbarStartsWithChosenTab() {
-        assertEquals(listOf(Tab.Favorites, Tab.Nearby, Tab.Search, Tab.Settings), Tab.ordered(Tab.Favorites))
-        assertEquals(listOf(Tab.Nearby, Tab.Favorites, Tab.Search, Tab.Settings), Tab.ordered(Tab.Nearby))
+        assertEquals(listOf(Tab.Favorites, Tab.Nearby, Tab.Search, Tab.Map, Tab.Settings), Tab.ordered(Tab.Favorites))
+        assertEquals(listOf(Tab.Nearby, Tab.Favorites, Tab.Search, Tab.Map, Tab.Settings), Tab.ordered(Tab.Nearby))
     }
 }

@@ -82,6 +82,21 @@ private fun Mode.label() = when (this) {
 
 private fun urbanLabel(urban: Boolean) = if (urban) "Urbane" else "Extraurbane"
 
+/** Quante fermate corrispondono a ricerca e filtri. */
+@Composable
+fun StopCount(count: Int) {
+    Text(
+        when (count) {
+            0 -> "Nessuna fermata trovata"
+            1 -> "1 fermata"
+            else -> "$count fermate"
+        },
+        Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
 /** Filtri per linea, gestore, tipo e mezzo. */
 @Composable
 fun FilterBar(filter: StopFilter, lines: List<Line>, onChange: (StopFilter) -> Unit) {

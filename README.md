@@ -13,6 +13,7 @@ L'APK finisce in `app/build/outputs/apk/release/app-release.apk`.
 - `data/Stops.kt` – parser CSV (gestisce i nomi tra virgolette), distanza
 - `AppViewModel.kt` – preferiti, ricerca, fermate vicine, controllo giornaliero
 - `ui/AppLayout.kt` – un pannello sui telefoni, due sugli schermi grandi
+- `ui/SearchScreen.kt`, `ui/MapScreen.kt` – schede Cerca e Mappa, con i filtri di `ui/SearchFilters.kt`
 - `ui/StopsMap.kt`, `ui/StopClusters.kt` – mappa OpenStreetMap (osmdroid) con le fermate raggruppate
 - `ui/PullToRefresh.kt` – trascinamento per aggiornare in Vicine
 - `ui/BackPreview.kt` – gesto indietro predittivo

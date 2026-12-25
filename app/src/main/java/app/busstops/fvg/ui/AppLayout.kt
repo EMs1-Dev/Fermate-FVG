@@ -161,14 +161,16 @@ private fun ListPane(
 ) {
     val pages = rememberSaveableStateHolder()
     val content = remember { HazeState() }
+    val focus = LocalFocusManager.current
 
     // Scheda da cui si è aperta la mappa con il pulsante di una fermata: tornando indietro si torna lì.
     var mapOrigin by rememberSaveable { mutableStateOf<Tab?>(null) }
     var mapCode by rememberSaveable { mutableStateOf<String?>(null) }
     val showOnMap: (Stop) -> Unit = {
+        focus.clearFocus() // chiude la tastiera della ricerca
         mapOrigin = tab
         mapCode = it.code
-        onTab(Tab.Search)
+        onTab(Tab.Map)
     }
     fun closeMap() {
         mapOrigin = null
@@ -192,10 +194,8 @@ private fun ListPane(
                             when (page) {
                                 Tab.Favorites -> FavoritesScreen(vm, { onOpen(it.code) }, showOnMap, selectedCode)
                                 Tab.Nearby -> NearbyScreen(vm, { onOpen(it.code) }, showOnMap, selectedCode)
-                                Tab.Search -> SearchScreen(
-                                    vm, { onOpen(it.code) }, onOpen, selectedCode,
-                                    mapRequest = if (mapOrigin != null) MapRequest(mapCode, onShown = { mapCode = null }, ::closeMap) else null,
-                                )
+                                Tab.Search -> SearchScreen(vm, { onOpen(it.code) }, onOpen, showOnMap, selectedCode)
+                                Tab.Map -> MapScreen(vm, { onOpen(it.code) }, focus = mapCode, onFocused = { mapCode = null })
                                 Tab.Settings -> SettingsScreen(vm)
                             }
                         }

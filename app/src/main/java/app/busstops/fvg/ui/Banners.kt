@@ -48,7 +48,8 @@ fun WelcomeBanner(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
         Bullet("Tocca una fermata per vedere i prossimi passaggi")
         Bullet("Tocca il cuore per ritrovarla nei Preferiti")
         Bullet("Vicine mostra le fermate intorno a te")
-        Bullet("Cerca trova una fermata per nome, codice, linea, sulla mappa o con il QR del foglio degli orari")
+        Bullet("Cerca trova una fermata per nome, codice, linea o con il QR del foglio degli orari")
+        Bullet("Mappa mostra tutte le fermate della regione")
     }
 }
 

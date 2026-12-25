@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.busstops.fvg.R
 import app.busstops.fvg.data.FavoriteStyle
 import app.busstops.fvg.data.Stop
@@ -61,6 +65,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Favorites("Preferiti", Icons.Filled.Favorite),
     Nearby("Vicine", Icons.Filled.LocationOn),
     Search("Cerca", Icons.Filled.Search),
+    Map("Mappa", Icons.Filled.Map),
     Settings("Impostazioni", Icons.Filled.Settings),
     ;
 
@@ -68,55 +73,78 @@ enum class Tab(val label: String, val icon: ImageVector) {
         /** Schede che si possono scegliere come schermata iniziale. */
         val startChoices = listOf(Favorites, Nearby)
 
-        /** Ordine nella barra: prima la schermata iniziale, poi l'altra, Cerca e Impostazioni. */
+        /** Ordine nella barra: prima la schermata iniziale, poi l'altra, Cerca, Mappa e Impostazioni. */
         fun ordered(start: Tab): List<Tab> = listOf(start) + entries.filter { it != start }
     }
 }
 
-/** Barra di navigazione flottante a forma di pillola. */
+/** Barra di navigazione flottante a forma di pillola. Sugli schermi stretti le schede si avvicinano. */
 @Composable
 fun FloatingToolbar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit, behind: HazeState, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = CircleShape,
-        color = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 10.dp,
-    ) {
-        Row(
-            Modifier.frostedGlass(behind).padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    BoxWithConstraints(modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+        // Spazio che resta all'etichetta della scheda scelta, l'unica visibile.
+        fun labelSpace(side: Dp, selectedSide: Dp, gap: Dp): Dp =
+            maxWidth - BarPadding * 2 - (gap + IconSize + side * 2) * (tabs.size - 1) - (IconSize + LabelGap + selectedSide * 2)
+
+        val longestLabel = with(LocalDensity.current) { 92.sp.toDp() } // "Impostazioni"
+        val compact = labelSpace(14.dp, 18.dp, 4.dp) < longestLabel
+        val side = if (compact) 10.dp else 14.dp
+        val selectedSide = if (compact) 14.dp else 18.dp
+        val gap = if (compact) 2.dp else 4.dp
+        val labelWidth = labelSpace(side, selectedSide, gap).coerceAtLeast(0.dp)
+
+        Surface(
+            shape = CircleShape,
+            color = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 10.dp,
         ) {
-            tabs.forEach { tab ->
-                val isSel = tab == selected
-                val bg by animateColorAsState(
-                    if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent, label = "bg",
-                )
-                val fg by animateColorAsState(
-                    if (isSel) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    label = "fg",
-                )
-                Row(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(bg)
-                        .selectable(selected = isSel, role = Role.Tab) { onSelect(tab) }
-                        .animateContentSize()
-                        .padding(horizontal = if (isSel) 18.dp else 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(tab.icon, contentDescription = tab.label, tint = fg)
-                    if (isSel) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(tab.label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Row(
+                Modifier.frostedGlass(behind).padding(BarPadding),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEach { tab ->
+                    val isSel = tab == selected
+                    val bg by animateColorAsState(
+                        if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent, label = "bg",
+                    )
+                    val fg by animateColorAsState(
+                        if (isSel) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        label = "fg",
+                    )
+                    Row(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(bg)
+                            .selectable(selected = isSel, role = Role.Tab) { onSelect(tab) }
+                            .animateContentSize()
+                            .padding(horizontal = if (isSel) selectedSide else side, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(tab.icon, contentDescription = tab.label, tint = fg)
+                        if (isSel) {
+                            Spacer(Modifier.width(LabelGap))
+                            Text(
+                                tab.label,
+                                Modifier.widthIn(max = labelWidth),
+                                color = fg,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+
+private val BarPadding = 6.dp
+private val IconSize = 24.dp
+private val LabelGap = 8.dp
 
 @Composable
 fun ScreenHeader(title: String, subtitle: String? = null, action: @Composable (() -> Unit)? = null) {
