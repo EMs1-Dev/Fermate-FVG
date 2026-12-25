@@ -1,6 +1,5 @@
 package app.busstops.fvg.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,19 +58,13 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
-fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, selectedCode: String? = null) {
+fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onShowOnMap: (Stop) -> Unit, selectedCode: String? = null) {
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val styles by vm.styles.collectAsStateWithLifecycle()
     val stops by vm.stops.collectAsStateWithLifecycle()
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val favStops = remember(favorites, stops) { favorites.mapNotNull { vm.stopByCode(it) } }
     var editing by rememberSaveable { mutableStateOf(false) }
-
-    if (editing && favStops.isNotEmpty()) {
-        BackHandler { editing = false }
-        EditFavorites(vm, favStops, styles, onDone = { editing = false })
-        return
-    }
 
     val showDistance = vm.settings.collectAsStateWithLifecycle().value.favoriteDistance
     val location by vm.location.collectAsStateWithLifecycle()
@@ -82,35 +75,46 @@ fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, selectedCode: Stri
         onPauseOrDispose { }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader(
-            "Preferiti",
-            when (favStops.size) {
-                0 -> null
-                1 -> "1 fermata salvata"
-                else -> "${favStops.size} fermate salvate"
-            },
-        ) {
-            if (favStops.isNotEmpty()) {
-                IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, "Personalizza i preferiti") }
+    val customizing = editing && favStops.isNotEmpty()
+    val back = rememberBackPreview(customizing) { editing = false }
+    val list = rememberLazyListState()
+
+    Box(Modifier.fillMaxSize()) {
+        // Durante il gesto indietro l'elenco si intravede sotto la personalizzazione.
+        if (!customizing || back.active) Column(Modifier.fillMaxSize()) {
+            ScreenHeader(
+                "Preferiti",
+                when (favStops.size) {
+                    0 -> null
+                    1 -> "1 fermata salvata"
+                    else -> "${favStops.size} fermate salvate"
+                },
+            ) {
+                if (favStops.isNotEmpty()) {
+                    IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, "Personalizza i preferiti") }
+                }
+            }
+            if (favStops.isEmpty()) {
+                // Se ci sono preferiti ma l'elenco è ancora in lettura non mostrare "Nessuna fermata".
+                if (loaded || favorites.isEmpty()) EmptyState(
+                    Icons.Filled.FavoriteBorder,
+                    "Nessuna fermata salvata",
+                    "Tocca il cuore accanto a una fermata in Vicine o Cerca per trovarla qui.",
+                )
+            } else {
+                if (showDistance && !access.granted) {
+                    DistanceHint(onAllow = access.askOrOpenSettings, onHide = { vm.setFavoriteDistance(false) })
+                }
+                StopList(
+                    favStops, favorites, vm, onOpen, onShowOnMap, selectedCode,
+                    from = location.position.takeIf { measure },
+                    styles = styles,
+                    state = list,
+                )
             }
         }
-        if (favStops.isEmpty()) {
-            // Se ci sono preferiti ma l'elenco è ancora in lettura non mostrare "Nessuna fermata".
-            if (loaded || favorites.isEmpty()) EmptyState(
-                Icons.Filled.FavoriteBorder,
-                "Nessuna fermata salvata",
-                "Tocca il cuore accanto a una fermata in Vicine o Cerca per trovarla qui.",
-            )
-        } else {
-            if (showDistance && !access.granted) {
-                DistanceHint(onAllow = access.askOrOpenSettings, onHide = { vm.setFavoriteDistance(false) })
-            }
-            StopList(
-                favStops, favorites, vm, onOpen, selectedCode,
-                from = location.position.takeIf { measure },
-                styles = styles,
-            )
+        if (customizing) {
+            Box(Modifier.backPreview(back)) { EditFavorites(vm, favStops, styles, onDone = { editing = false }) }
         }
     }
 }

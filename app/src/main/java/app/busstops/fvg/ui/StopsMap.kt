@@ -88,12 +88,15 @@ private class MapCamera(var lat: Double, var lon: Double, var zoom: Double, /** 
 /**
  * Mappa OpenStreetMap con le fermate [stops]. Toccandone una compare un riquadro con [stopCard].
  * Quando [frame] cambia, e non è null, la mappa inquadra tutte le fermate.
+ * Se [focus] è il codice di una fermata la mostra da vicino, con il riquadro aperto, e chiama [onFocused].
  */
 @Composable
 fun StopsMap(
     stops: List<Stop>,
     frame: Any?,
     position: LatLon?,
+    focus: String?,
+    onFocused: () -> Unit,
     onLocate: () -> Unit,
     stopCard: @Composable (Stop) -> Unit,
 ) {
@@ -130,16 +133,23 @@ fun StopsMap(
     LaunchedEffect(dark) {
         map.overlayManager.tilesOverlay.setColorFilter(if (dark) DARK_MAP else null)
     }
+    LaunchedEffect(focus, stops) {
+        val stop = stops.find { it.code == focus && it.hasPosition } ?: return@LaunchedEffect
+        selectedCode = stop.code
+        camera.chosen = true
+        map.whenReady { showStop(stop) }
+        onFocused()
+    }
     // Alla prima apertura parte dalla posizione, se è nota; poi solo toccando il pulsante.
     LaunchedEffect(position, goToPosition) {
-        if (position != null && (goToPosition || (!camera.chosen && frame == null))) {
+        if (position != null && (goToPosition || (!camera.chosen && frame == null && focus == null))) {
             map.whenReady { controller.animateTo(GeoPoint(position.lat, position.lon), 16.0, 600L) }
             goToPosition = false
             camera.chosen = true
         }
     }
     LaunchedEffect(frame, stops.isEmpty()) {
-        if (frame != null && frame.toString() != framed && stops.isNotEmpty()) {
+        if (frame != null && focus == null && frame.toString() != framed && stops.isNotEmpty()) {
             delay(400) // mentre si scrive aspetta la fine della parola
             map.show(stops, animated = false)
             camera.chosen = true
@@ -232,6 +242,14 @@ private fun MapView.show(stops: List<Stop>, animated: Boolean) {
         }
         zoomToBoundingBox(box, animated, border.toInt(), 17.0, 600L)
     }
+}
+
+/** Una fermata da vicino, nella parte alta della mappa per lasciare spazio al riquadro. */
+private fun MapView.showStop(stop: Stop) {
+    controller.stopAnimation(false)
+    controller.setZoom(17.0)
+    controller.setCenter(GeoPoint(stop.lat, stop.lon))
+    controller.setCenter(projection.fromPixels(width / 2, height / 2 + (height * 0.15).toInt()))
 }
 
 /** Se la fermata è in basso sposta la mappa, così il riquadro non la copre. */

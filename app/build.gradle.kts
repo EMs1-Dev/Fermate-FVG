@@ -12,8 +12,8 @@ android {
         applicationId = "app.busstops.fvg"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
     }
 
     // Chiave di rilascio letta dalle variabili d'ambiente (in GitHub Actions arrivano dai Secrets).

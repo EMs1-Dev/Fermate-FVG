@@ -28,7 +28,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +41,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
@@ -47,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.busstops.fvg.AppViewModel
 import app.busstops.fvg.Intro
 import app.busstops.fvg.data.Mode
+import app.busstops.fvg.data.Stop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
@@ -85,16 +89,19 @@ fun AppLayout(vm: AppViewModel) {
 
         // L'elenco resta sempre composto: ricerca e scorrimento sopravvivono all'apertura di una
         // fermata, alla rotazione e all'apertura di un pieghevole.
-        ListPane(
-            vm = vm,
-            tab = tab,
-            onTab = { tab = it },
-            tabs = Tab.ordered(startTab ?: Tab.Favorites),
-            intro = intro,
-            onOpen = open,
-            selectedCode = openCode.takeIf { twoPanes },
-            modifier = pane.align(Alignment.CenterStart).hiddenBehindStop(openStop != null && !twoPanes),
-        )
+        val covered = openStop != null && !twoPanes
+        CompositionLocalProvider(LocalBackEnabled provides !covered) {
+            ListPane(
+                vm = vm,
+                tab = tab,
+                onTab = { tab = it },
+                tabs = Tab.ordered(startTab ?: Tab.Favorites),
+                intro = intro,
+                onOpen = open,
+                selectedCode = openCode.takeIf { twoPanes },
+                modifier = pane.align(Alignment.CenterStart).hiddenBehindStop(covered),
+            )
+        }
 
         AnimatedContent(
             targetState = openStop,
@@ -110,7 +117,7 @@ fun AppLayout(vm: AppViewModel) {
             label = "stop",
         ) { stop ->
             when {
-                stop != null -> Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                stop != null -> Surface(Modifier.fillMaxSize(), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
                     StopWebScreen(
                         stop = stop,
                         name = styles[stop.code]?.name ?: stop.name,
@@ -154,14 +161,45 @@ private fun ListPane(
 ) {
     val pages = rememberSaveableStateHolder()
     val content = remember { HazeState() }
+
+    // Scheda da cui si è aperta la mappa con il pulsante di una fermata: tornando indietro si torna lì.
+    var mapOrigin by rememberSaveable { mutableStateOf<Tab?>(null) }
+    var mapCode by rememberSaveable { mutableStateOf<String?>(null) }
+    val showOnMap: (Stop) -> Unit = {
+        mapOrigin = tab
+        mapCode = it.code
+        onTab(Tab.Search)
+    }
+    fun closeMap() {
+        mapOrigin = null
+        mapCode = null
+    }
+    val back = rememberBackPreview(mapOrigin != null) {
+        mapOrigin?.let(onTab)
+        closeMap()
+    }
+
+    val leaving = Modifier.backPreview(back)
+
     Box(modifier) {
         Box(Modifier.fillMaxSize().hazeSource(content)) {
-            pages.SaveableStateProvider(tab.name) {
-                when (tab) {
-                    Tab.Favorites -> FavoritesScreen(vm, { onOpen(it.code) }, selectedCode)
-                    Tab.Nearby -> NearbyScreen(vm, { onOpen(it.code) }, selectedCode)
-                    Tab.Search -> SearchScreen(vm, { onOpen(it.code) }, onOpen, selectedCode)
-                    Tab.Settings -> SettingsScreen(vm)
+            // Durante il gesto indietro sotto la mappa si intravede la scheda di partenza.
+            listOfNotNull(mapOrigin.takeIf { back.active }, tab).forEach { page ->
+                key(page) {
+                    // Nel ciclo niente chiamate @Composable condizionali: cambierebbero le chiavi dello stato salvato.
+                    Box(Modifier.fillMaxSize().then(if (page == tab) leaving else Modifier)) {
+                        pages.SaveableStateProvider(page.name) {
+                            when (page) {
+                                Tab.Favorites -> FavoritesScreen(vm, { onOpen(it.code) }, showOnMap, selectedCode)
+                                Tab.Nearby -> NearbyScreen(vm, { onOpen(it.code) }, showOnMap, selectedCode)
+                                Tab.Search -> SearchScreen(
+                                    vm, { onOpen(it.code) }, onOpen, selectedCode,
+                                    mapRequest = if (mapOrigin != null) MapRequest(mapCode, onShown = { mapCode = null }, ::closeMap) else null,
+                                )
+                                Tab.Settings -> SettingsScreen(vm)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -182,7 +220,15 @@ private fun ListPane(
                 if (banner == Intro.Welcome) WelcomeBanner(vm::dismissIntro, space)
                 else WhatsNewBanner(vm::dismissIntro, space)
             }
-            FloatingToolbar(tabs, selected = tab, onSelect = onTab, behind = content)
+            FloatingToolbar(
+                tabs,
+                selected = tab,
+                onSelect = {
+                    if (it != tab) closeMap()
+                    onTab(it)
+                },
+                behind = content,
+            )
         }
     }
 }

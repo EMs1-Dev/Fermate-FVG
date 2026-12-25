@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -140,7 +141,10 @@ fun ScreenHeader(title: String, subtitle: String? = null, action: @Composable ((
     }
 }
 
-/** Una fermata: icona, codice con le linee, nome/luogo e pulsanti per raggiungerla e salvarla. */
+/**
+ * Una fermata: icona, codice con le linee, nome/luogo e pulsanti. Negli elenchi il primo la mostra sulla
+ * mappa con [onShowOnMap]; se è null, come nel riquadro della mappa, apre il navigatore del telefono.
+ */
 @Composable
 fun StopRow(
     stop: Stop,
@@ -150,6 +154,7 @@ fun StopRow(
     distanceMeters: Double? = null,
     style: FavoriteStyle = FavoriteStyle(),
     selected: Boolean = false,
+    onShowOnMap: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     ListItem(
@@ -167,12 +172,18 @@ fun StopRow(
             .takeIf { it.isNotEmpty() }?.let { { Text(it.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis) } },
         trailingContent = {
             Row {
-                IconButton(onClick = { openInMaps(context, stop) }) {
-                    Icon(
-                        painterResource(R.drawable.ic_directions),
-                        contentDescription = "Raggiungi la fermata",
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+                if (onShowOnMap != null) {
+                    IconButton(onClick = onShowOnMap) {
+                        Icon(Icons.Filled.Map, "Mostra sulla mappa", tint = MaterialTheme.colorScheme.primary)
+                    }
+                } else {
+                    IconButton(onClick = { openInMaps(context, stop) }) {
+                        Icon(
+                            painterResource(R.drawable.ic_directions),
+                            contentDescription = "Raggiungi la fermata",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
                 IconButton(onClick = onToggleFavorite) {
                     Icon(

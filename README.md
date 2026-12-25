@@ -15,6 +15,7 @@ L'APK finisce in `app/build/outputs/apk/release/app-release.apk`.
 - `ui/AppLayout.kt` – un pannello sui telefoni, due sugli schermi grandi
 - `ui/StopsMap.kt`, `ui/StopClusters.kt` – mappa OpenStreetMap (osmdroid) con le fermate raggruppate
 - `ui/PullToRefresh.kt` – trascinamento per aggiornare in Vicine
+- `ui/BackPreview.kt` – gesto indietro predittivo
 - `ui/Blur.kt` – sfocatura dietro la toolbar (Haze, da Android 12L)
 - `ui/` – schermate, toolbar flottante, WebView realtime
 - `assets/stops.txt`, `assets/network.txt` – copia iniziale di fermate e linee, così l'app funziona subito anche offline

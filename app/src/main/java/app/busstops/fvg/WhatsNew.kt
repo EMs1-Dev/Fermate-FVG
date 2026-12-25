@@ -8,15 +8,15 @@ enum class Intro { None, Welcome, WhatsNew }
  * Da riscrivere a ogni versione insieme a CHANGELOG.md: un test controlla che entrambi corrispondano a versionName.
  */
 object WhatsNew {
-    const val version = "1.5"
+    const val version = "1.6"
 
     val news = listOf(
-        "I loghi dei gestori nel filtro delle linee",
+        "In Preferiti, Vicine e Cerca il pulsante della mappa mostra la fermata sulla mappa dell'app. Da lì parte il navigatore",
+        "Gesto indietro con l'anteprima della schermata precedente, sulle versioni recenti di Android",
     )
 
     val fixes = listOf(
-        "In Vicine il trascinamento verso il basso ora aggiorna davvero la posizione",
-        "La finestra per scegliere la linea non cambia più dimensione aprendo e chiudendo i sottomenu",
+        "Tornando indietro dalla mappa, ricerca e preferiti restano al punto in cui li avevi lasciati",
     )
 
     /**

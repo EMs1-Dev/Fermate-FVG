@@ -85,6 +85,7 @@ fun StopList(
     favorites: List<String>,
     vm: AppViewModel,
     onOpen: (Stop) -> Unit,
+    onShowOnMap: (Stop) -> Unit,
     selectedCode: String?,
     from: LatLon? = null,
     styles: Map<String, FavoriteStyle> = emptyMap(),
@@ -100,6 +101,7 @@ fun StopList(
                 distanceMeters = from?.let(s::distanceFrom),
                 style = styles[s.code] ?: FavoriteStyle(),
                 selected = s.code == selectedCode,
+                onShowOnMap = { onShowOnMap(s) },
             )
         }
     }
@@ -108,7 +110,7 @@ fun StopList(
 // ---------------- Vicine ----------------
 
 @Composable
-fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, selectedCode: String? = null) {
+fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onShowOnMap: (Stop) -> Unit, selectedCode: String? = null) {
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val stops by vm.stops.collectAsStateWithLifecycle()
@@ -172,7 +174,7 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, selectedCode: String?
                     onDispose { }
                 }
                 PullToRefresh(list, busy = location.locating, onRefresh = vm::locate) {
-                    StopList(nearby, favorites, vm, onOpen, selectedCode, from = position, state = list)
+                    StopList(nearby, favorites, vm, onOpen, onShowOnMap, selectedCode, from = position, state = list)
                 }
             }
         }

@@ -63,13 +63,14 @@ fun StopWebScreen(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(true) }
 
-    BackHandler {
-        val wv = webView
-        if (wv != null && wv.canGoBack()) wv.goBack() else onBack()
-    }
+    var canGoBack by remember { mutableStateOf(false) }
+
+    // Prima si torna indietro tra le pagine visitate, poi si chiude la fermata con l'anteprima dell'elenco.
+    val back = rememberBackPreview(enabled = !canGoBack, animateExit = false, onBack = onBack)
+    BackHandler(canGoBack && LocalBackEnabled.current) { webView?.goBack() }
     DisposableEffect(Unit) { onDispose { webView?.destroy() } }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().backPreview(back).background(MaterialTheme.colorScheme.background)) {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             navigationIcon = {
@@ -134,6 +135,9 @@ fun StopWebScreen(
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { loading = true }
                             override fun onPageFinished(view: WebView?, url: String?) { loading = false }
+                            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                                canGoBack = view.canGoBack()
+                            }
                         }
                         loadUrl(StopLink.url(stop.code))
                         webView = this

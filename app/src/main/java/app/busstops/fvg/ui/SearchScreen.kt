@@ -1,6 +1,7 @@
 package app.busstops.fvg.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -49,8 +52,17 @@ import com.google.zxing.client.android.Intents
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
+/** Mappa aperta da Preferiti o Vicine: [code] è la fermata da mostrare, null dopo averla mostrata. */
+class MapRequest(val code: String?, val onShown: () -> Unit, val onClose: () -> Unit)
+
 @Composable
-fun SearchScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onOpenCode: (String) -> Unit, selectedCode: String? = null) {
+fun SearchScreen(
+    vm: AppViewModel,
+    onOpen: (Stop) -> Unit,
+    onOpenCode: (String) -> Unit,
+    selectedCode: String? = null,
+    mapRequest: MapRequest? = null,
+) {
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val stops by vm.stops.collectAsStateWithLifecycle()
     val lines by vm.lines.collectAsStateWithLifecycle()
@@ -58,7 +70,12 @@ fun SearchScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onOpenCode: (String) 
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable(stateSaver = StopFilterSaver) { mutableStateOf(StopFilter()) }
     var showMap by rememberSaveable { mutableStateOf(false) }
-    val views = rememberSaveableStateHolder() // conserva l'inquadratura della mappa mentre si guarda l'elenco
+    var focusCode by rememberSaveable { mutableStateOf<String?>(null) }
+    val mapVisible = showMap || mapRequest != null
+    val views = rememberSaveableStateHolder() // conserva inquadratura della mappa e scorrimento dell'elenco
+    val keyboard = LocalFocusManager.current
+    // Aperta da un'altra scheda, la mappa torna a quella: ci pensa chi la contiene.
+    val back = rememberBackPreview(showMap && mapRequest == null) { showMap = false }
     var scanError by rememberSaveable { mutableStateOf<ScanError?>(null) }
 
     val access = rememberLocationAccess(onGranted = vm::locate)
@@ -69,6 +86,14 @@ fun SearchScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onOpenCode: (String) 
     val position = location.position.takeIf { access.granted }
     val searching = query.isNotBlank() || !filter.isEmpty
     val results = remember(query, filter, stops, position) { vm.search(query, filter, position) }
+    // Una ricerca precedente non deve nascondere la fermata da mostrare.
+    LaunchedEffect(mapRequest?.code, stops) {
+        val code = mapRequest?.code
+        if (code != null && stops.isNotEmpty() && results.none { it.code == code }) {
+            query = ""
+            filter = StopFilter()
+        }
+    }
 
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val text = result.contents
@@ -94,10 +119,16 @@ fun SearchScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onOpenCode: (String) 
 
     Column(Modifier.fillMaxSize().imePadding()) {
         ScreenHeader("Cerca") {
-            FilledTonalButton(onClick = { showMap = !showMap }, Modifier.padding(end = 8.dp)) {
-                Icon(if (showMap) Icons.AutoMirrored.Filled.List else Icons.Filled.Map, null, Modifier.size(18.dp))
+            FilledTonalButton(
+                onClick = {
+                    showMap = !mapVisible
+                    mapRequest?.onClose?.invoke()
+                },
+                Modifier.padding(end = 8.dp),
+            ) {
+                Icon(if (mapVisible) Icons.AutoMirrored.Filled.List else Icons.Filled.Map, null, Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
-                Text(if (showMap) "Elenco" else "Mappa")
+                Text(if (mapVisible) "Elenco" else "Mappa")
             }
         }
         OutlinedTextField(
@@ -133,33 +164,55 @@ fun SearchScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onOpenCode: (String) 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        when {
-            showMap -> views.SaveableStateProvider("map") {
-                StopsMap(
-                    stops = results,
-                    // Cambiando ricerca la mappa inquadra i risultati.
-                    frame = if (searching) query.trim() to filter else null,
-                    position = position,
-                    onLocate = if (access.granted) vm::locate else access.askOrOpenSettings,
-                ) { stop ->
-                    StopRow(
-                        stop = stop,
-                        isFavorite = stop.code in favorites,
-                        onClick = { onOpen(stop) },
-                        onToggleFavorite = { vm.toggleFavorite(stop.code) },
-                        distanceMeters = position?.let(stop::distanceFrom),
+        Box(Modifier.fillMaxSize()) {
+            // Durante il gesto indietro l'elenco si intravede sotto la mappa.
+            if (!mapVisible || back.active) views.SaveableStateProvider("list") {
+                when {
+                    !searching -> EmptyState(
+                        Icons.Filled.Search,
+                        "Cerca una fermata",
+                        "Scrivi il nome (es. \"piazza Oberdan\") o il codice (es. 01001), scegli un filtro, apri la mappa oppure " +
+                            "scansiona il QR sul foglio degli orari. ${stops.size} fermate disponibili.",
                     )
+                    results.isEmpty() -> EmptyState(Icons.Filled.Search, "Nessun risultato", "Prova con un altro nome, codice o filtro.")
+                    // Una ricerca nuova riparte dall'inizio della lista.
+                    else -> key(query, filter) {
+                        StopList(
+                            results, favorites, vm, onOpen,
+                            onShowOnMap = {
+                                keyboard.clearFocus()
+                                focusCode = it.code
+                                showMap = true
+                            },
+                            selectedCode, from = position,
+                        )
+                    }
                 }
             }
-            !searching -> EmptyState(
-                Icons.Filled.Search,
-                "Cerca una fermata",
-                "Scrivi il nome (es. \"piazza Oberdan\") o il codice (es. 01001), scegli un filtro, apri la mappa oppure " +
-                    "scansiona il QR sul foglio degli orari. ${stops.size} fermate disponibili.",
-            )
-            results.isEmpty() -> EmptyState(Icons.Filled.Search, "Nessun risultato", "Prova con un altro nome, codice o filtro.")
-            // Una ricerca nuova riparte dall'inizio della lista.
-            else -> key(query, filter) { StopList(results, favorites, vm, onOpen, selectedCode, from = position) }
+            if (mapVisible) Box(Modifier.backPreview(back)) {
+                views.SaveableStateProvider("map") {
+                    StopsMap(
+                        stops = results,
+                        // Cambiando ricerca la mappa inquadra i risultati.
+                        frame = if (searching) query.trim() to filter else null,
+                        position = position,
+                        focus = mapRequest?.code ?: focusCode,
+                        onFocused = {
+                            focusCode = null
+                            mapRequest?.onShown?.invoke()
+                        },
+                        onLocate = if (access.granted) vm::locate else access.askOrOpenSettings,
+                    ) { stop ->
+                        StopRow(
+                            stop = stop,
+                            isFavorite = stop.code in favorites,
+                            onClick = { onOpen(stop) },
+                            onToggleFavorite = { vm.toggleFavorite(stop.code) },
+                            distanceMeters = position?.let(stop::distanceFrom),
+                        )
+                    }
+                }
+            }
         }
     }
 }

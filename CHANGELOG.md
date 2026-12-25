@@ -2,6 +2,16 @@
 
 Le novità di ogni versione di Fermate FVG. La sezione della versione pubblicata diventa il testo della release su GitHub.
 
+## 1.6 - 2026-12-25
+
+### Novità
+- Negli elenchi di Preferiti, Vicine e Cerca il pulsante accanto al cuore mostra la fermata sulla mappa dell'app. Il pulsante per aprire il navigatore del telefono resta nel riquadro della mappa e nella pagina della fermata.
+- Gesto indietro predittivo: trascinando dal bordo si vede in anteprima la schermata precedente. Le anteprime si vedono da Android 15, o da Android 14 attivandole nelle opzioni sviluppatore.
+- Il gesto indietro chiude la mappa e torna all'elenco o alla scheda da cui si era aperta.
+
+### Problemi risolti
+- Passando dalla mappa all'elenco della ricerca, o uscendo dalla personalizzazione dei preferiti, l'elenco resta al punto in cui era.
+
 ## 1.5 - 2026-12-25
 
 ### Novità
