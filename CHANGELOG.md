@@ -2,6 +2,15 @@
 
 Le novità di ogni versione di Fermate FVG. La sezione della versione pubblicata diventa il testo della release su GitHub.
 
+## 1.8 - 2026-12-30
+
+### Novità
+- Nella pagina di una fermata si aggiornano gli orari trascinando verso il basso, come in Vicine.
+- Condivisione delle fermate come testo, una per riga con nome e link agli orari, leggibile anche da chi non ha l'app: dai Preferiti, scegliendole tutte o solo alcune, oppure dalla pagina di una fermata senza doverla salvare.
+- Le schede nella barra si possono riordinare dalle Impostazioni. La prima resta la schermata iniziale e l'ultima le Impostazioni.
+- Anche la Mappa si può scegliere come schermata iniziale.
+- "Segnala un bug" in Impostazioni → Informazioni apre le segnalazioni su GitHub.
+
 ## 1.7 - 2026-12-25
 
 ### Novità

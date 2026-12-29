@@ -18,7 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** Scelta della schermata iniziale: si chiude solo toccando una delle due opzioni. */
+/** Scelta della schermata iniziale: si chiude solo toccando una delle opzioni. */
 @Composable
 fun StartTabDialog(onChoose: (Tab) -> Unit) {
     AlertDialog(
@@ -31,6 +31,7 @@ fun StartTabDialog(onChoose: (Tab) -> Unit) {
             ) {
                 Choice(Tab.Favorites, "Le fermate che hai salvato", onChoose)
                 Choice(Tab.Nearby, "Le fermate intorno a te, con il GPS", onChoose)
+                Choice(Tab.Map, "Tutte le fermate della regione", onChoose)
                 Text("Puoi cambiarla quando vuoi dalle Impostazioni.", style = MaterialTheme.typography.bodySmall)
             }
         },

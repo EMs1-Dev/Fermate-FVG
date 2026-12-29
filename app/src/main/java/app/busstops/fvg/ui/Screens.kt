@@ -1,6 +1,7 @@
 package app.busstops.fvg.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,21 +27,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +60,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.busstops.fvg.AppViewModel
@@ -70,6 +74,7 @@ import app.busstops.fvg.data.LatLon
 import app.busstops.fvg.data.Stop
 import java.text.DateFormat
 import java.util.Date
+import sh.calvin.reorderable.ReorderableColumn
 
 /** Spazio in fondo alle liste per non finire sotto la toolbar flottante. */
 @Composable
@@ -173,7 +178,12 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onShowOnMap: (Stop) -
                     if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
                     onDispose { }
                 }
-                PullToRefresh(list, busy = location.locating, onRefresh = vm::locate) {
+                PullToRefresh(
+                    remember(list) { PullSource.ListTop(list) },
+                    busy = location.locating,
+                    label = "Aggiorno le fermate vicine",
+                    onRefresh = vm::locate,
+                ) {
                     StopList(nearby, favorites, vm, onOpen, onShowOnMap, selectedCode, from = position, state = list)
                 }
             }
@@ -208,13 +218,13 @@ fun SettingsScreen(vm: AppViewModel) {
         ) {
             SettingsCard("Schermata iniziale") {
                 val start by vm.startTab.collectAsStateWithLifecycle()
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    Tab.startChoices.forEachIndexed { i, tab ->
-                        SegmentedButton(
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Tab.startChoices.forEach { tab ->
+                        FilterChip(
                             selected = tab == (start ?: Tab.startChoices.first()),
                             onClick = { vm.setStartTab(tab) },
-                            shape = SegmentedButtonDefaults.itemShape(i, Tab.startChoices.size),
-                        ) { Text(tab.label) }
+                            label = { Text(tab.label) },
+                        )
                     }
                 }
                 Text(
@@ -222,6 +232,12 @@ fun SettingsScreen(vm: AppViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            SettingsCard("Ordine della barra") {
+                val start by vm.startTab.collectAsStateWithLifecycle()
+                val order by vm.tabOrder.collectAsStateWithLifecycle()
+                TabOrder(Tab.ordered(start ?: Tab.startChoices.first(), order), onChange = vm::setTabOrder)
             }
 
             SettingsCard("Preferiti") {
@@ -320,12 +336,78 @@ fun SettingsScreen(vm: AppViewModel) {
                 )
                 FlowRow {
                     TextButton(onClick = vm::openWhatsNew) { Text("Novità") }
-                    TextButton(onClick = { uri.openUri("https://github.com/EMs1-Dev/Fermate-FVG") }) { Text("Codice e licenza") }
+                    TextButton(onClick = { uri.openUri(REPOSITORY) }) { Text("Codice e licenza") }
+                    TextButton(onClick = { uri.openUri("$REPOSITORY/issues") }) { Text("Segnala un bug") }
                     TextButton(onClick = { uri.openUri("https://tplfvg.it") }) { Text("tplfvg.it") }
                     TextButton(onClick = { uri.openUri("https://proxy.busone.app/#data-terms") }) { Text("Termini dati") }
                 }
             }
         }
+    }
+}
+
+private const val REPOSITORY = "https://github.com/EMs1-Dev/Fermate-FVG"
+
+/** Le schede nell'ordine della barra: si spostano tutte tranne la prima e l'ultima. */
+@Composable
+private fun TabOrder(tabs: List<Tab>, onChange: (List<Tab>) -> Unit) {
+    val movable = tabs.subList(1, tabs.lastIndex)
+    fun move(from: Int, to: Int): Boolean {
+        if (to !in movable.indices) return false
+        onChange(tabs.take(1) + movable.moved(from, to))
+        return true
+    }
+
+    Text(
+        "Trascina per spostare. La schermata iniziale resta la prima, le Impostazioni l'ultima.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Column {
+        TabOrderRow(tabs.first()) { FixedTabIcon() }
+        ReorderableColumn(movable, onSettle = { from, to -> move(from, to) }) { i, tab, dragging ->
+            key(tab) {
+                TabOrderRow(
+                    tab,
+                    Modifier.semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction("Sposta su") { move(i, i - 1) },
+                            CustomAccessibilityAction("Sposta giù") { move(i, i + 1) },
+                        )
+                    },
+                    dragging,
+                ) {
+                    IconButton(onClick = {}, Modifier.draggableHandle()) {
+                        Icon(Icons.Filled.DragHandle, "Trascina per spostare ${tab.label}")
+                    }
+                }
+            }
+        }
+        TabOrderRow(tabs.last()) { FixedTabIcon() }
+    }
+}
+
+@Composable
+private fun FixedTabIcon() {
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.Lock, "Posizione fissa", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
+    }
+}
+
+@Composable
+private fun TabOrderRow(tab: Tab, modifier: Modifier = Modifier, dragging: Boolean = false, trailing: @Composable () -> Unit) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (dragging) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(tab.icon, null, tint = MaterialTheme.colorScheme.primary)
+        Text(tab.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        trailing()
     }
 }
 

@@ -79,6 +79,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _startTab = MutableStateFlow(Tab.startChoices.find { it.name == prefs.startTab })
     val startTab: StateFlow<Tab?> = _startTab.asStateFlow()
 
+    /** Ordine scelto per le schede della barra, vuoto se è quello originale. */
+    private val _tabOrder = MutableStateFlow(prefs.tabOrder.mapNotNull { name -> Tab.entries.find { it.name == name } })
+    val tabOrder: StateFlow<List<Tab>> = _tabOrder.asStateFlow()
+
     init {
         viewModelScope.launch { reload() }
     }
@@ -116,11 +120,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _intro.value = Intro.None
     }
 
-    // ---------- Schermata iniziale ----------
+    // ---------- Schermata iniziale e barra ----------
 
     fun setStartTab(tab: Tab) {
         prefs.startTab = tab.name
         _startTab.value = tab
+    }
+
+    fun setTabOrder(tabs: List<Tab>) {
+        prefs.tabOrder = tabs.map { it.name }
+        _tabOrder.value = tabs
     }
 
     // ---------- Preferiti ----------

@@ -43,6 +43,11 @@ class Prefs(context: Context) {
         get() = sp.getString("start_tab", null)
         set(v) = sp.edit().putString("start_tab", v).apply()
 
+    /** Nomi delle schede nell'ordine scelto per la barra, vuoto se non è mai stato cambiato. */
+    var tabOrder: List<String>
+        get() = (sp.getString("tab_order", "") ?: "").split(',').filter { it.isNotBlank() }
+        set(v) = sp.edit().putString("tab_order", v.joinToString(",")).apply()
+
     /** Vero dalla prima apertura dopo l'installazione finché non si chiude il benvenuto. */
     var welcomePending: Boolean
         get() = sp.getBoolean("welcome_pending", false)

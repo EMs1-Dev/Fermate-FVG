@@ -8,10 +8,13 @@ enum class Intro { None, Welcome, WhatsNew }
  * Da riscrivere a ogni versione insieme a CHANGELOG.md: un test controlla che entrambi corrispondano a versionName.
  */
 object WhatsNew {
-    const val version = "1.7"
+    const val version = "1.8"
 
     val news = listOf(
-        "La mappa ha una scheda tutta sua nella barra, accanto a Cerca, con i filtri per linea, gestore, tipo e mezzo",
+        "Trascina verso il basso la pagina di una fermata per aggiornare gli orari",
+        "Condividi una fermata dalla sua pagina, o quelle che vuoi dai Preferiti, anche con chi non ha l'app",
+        "Nelle Impostazioni scegli l'ordine delle schede nella barra e, se vuoi, parti dalla Mappa",
+        "Hai trovato un problema? In Informazioni c'è \"Segnala un bug\"",
     )
 
     val fixes = emptyList<String>()

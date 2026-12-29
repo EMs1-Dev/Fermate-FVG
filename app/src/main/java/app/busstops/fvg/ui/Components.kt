@@ -71,10 +71,11 @@ enum class Tab(val label: String, val icon: ImageVector) {
 
     companion object {
         /** Schede che si possono scegliere come schermata iniziale. */
-        val startChoices = listOf(Favorites, Nearby)
+        val startChoices = listOf(Favorites, Nearby, Map)
 
-        /** Ordine nella barra: prima la schermata iniziale, poi l'altra, Cerca, Mappa e Impostazioni. */
-        fun ordered(start: Tab): List<Tab> = listOf(start) + entries.filter { it != start }
+        /** Ordine nella barra: la schermata iniziale, le altre come in [order] scelto dall'utente, le Impostazioni. */
+        fun ordered(start: Tab, order: List<Tab> = emptyList()): List<Tab> =
+            listOf(start) + (order + entries).distinct().filter { it != start && it != Settings } + Settings
     }
 }
 

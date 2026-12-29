@@ -1,6 +1,7 @@
 package app.busstops.fvg.ui
 
 import android.view.HapticFeedbackConstants
+import android.webkit.WebView
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -61,6 +62,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /** Spazio da aprire sopra l'elenco perché al rilascio parta l'aggiornamento; il dito percorre il doppio. */
 private val TRIGGER = 72.dp
@@ -71,12 +73,43 @@ private val MAX = 112.dp
 private const val MIN_REFRESH_MS = 1200L
 private const val RUN_MS = 600
 
+/** Da dove parte il trascinamento: un elenco o una pagina web. */
+sealed interface PullSource {
+    class ListTop(val list: LazyListState) : PullSource {
+        val atTop: Boolean get() = list.isScrollInProgress && !list.canScrollBackward
+    }
+
+    /** La pagina gestisce il tocco da sé: quando si apre lo spazio il gesto le va tolto. */
+    class PageTop(val page: () -> WebView?) : PullSource {
+        /** Falso se sotto il dito c'è una parte della pagina già scorsa, o che usa il trascinamento, come una mappa. */
+        private var free = true
+
+        val atTop: Boolean get() = free && page()?.canScrollVertically(-1) == false
+
+        fun onDown(at: Offset) {
+            free = true
+            val page = page()?.takeIf { it.width > 0 && it.height > 0 } ?: return
+            page.evaluateJavascript(isFreeAt(at.x / page.width, at.y / page.height)) { if (it == "false") free = false }
+        }
+
+        private fun isFreeAt(x: Float, y: Float) = """
+            (function() {
+              var e = document.elementFromPoint(innerWidth * $x, innerHeight * $y);
+              for (; e && e !== document.documentElement; e = e.parentElement)
+                if (e.scrollTop > 0 || getComputedStyle(e).touchAction === 'none') return false;
+              return true;
+            })()
+        """.trimIndent()
+    }
+}
+
 /**
- * Trascinando [content], che contiene [list], verso il basso si apre uno spazio con un autobus che percorre la sua linea:
- * al capolinea, rilasciando, parte [onRefresh] e l'autobus fa la spola finché [busy] è vero.
+ * Trascinando [content] verso il basso quando è in cima, come indica [source], si apre uno spazio con un autobus che percorre
+ * la sua linea: al capolinea, rilasciando, parte [onRefresh] e l'autobus fa la spola finché [busy] è vero.
+ * [label] descrive l'aggiornamento per TalkBack.
  */
 @Composable
-fun PullToRefresh(list: LazyListState, busy: Boolean, onRefresh: () -> Unit, content: @Composable () -> Unit) {
+fun PullToRefresh(source: PullSource, busy: Boolean, label: String, onRefresh: () -> Unit, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val view = LocalView.current
@@ -100,9 +133,9 @@ fun PullToRefresh(list: LazyListState, busy: Boolean, onRefresh: () -> Unit, con
             .fillMaxSize()
             .clipToBounds()
             .nestedScroll(pull)
-            .pointerInput(pull, list) { followFinger(list, pull) },
+            .pointerInput(pull, source) { followFinger(source, pull) },
     ) {
-        if (pull.visible) BusLine(pull, Modifier.align(Alignment.TopCenter))
+        if (pull.visible) BusLine(pull, label, Modifier.align(Alignment.TopCenter))
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }) { content() }
     }
 }
@@ -111,8 +144,12 @@ fun PullToRefresh(list: LazyListState, busy: Boolean, onRefresh: () -> Unit, con
  * Apre lo spazio seguendo direttamente il dito. Non si può usare onPostScroll: da Android 12, appena
  * l'elenco si tende, l'effetto elastico tiene per sé tutto il trascinamento e lì non arriva più nulla.
  */
-private suspend fun PointerInputScope.followFinger(list: LazyListState, pull: PullState) = awaitEachGesture {
-    var finger = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).id
+private suspend fun PointerInputScope.followFinger(source: PullSource, pull: PullState) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    var finger = down.id
+    if (source is PullSource.PageTop) source.onDown(down.position)
+    var moved = Offset.Zero
+    var taken = false // il gesto è stato tolto alla pagina
     while (true) {
         val event = awaitPointerEvent(PointerEventPass.Initial)
         val change = event.changes.find { it.id == finger } ?: break
@@ -120,13 +157,25 @@ private suspend fun PointerInputScope.followFinger(list: LazyListState, pull: Pu
             finger = event.changes.find { it.pressed }?.id ?: run {
                 // Un gesto annullato dal sistema arriva come un rilascio già consumato.
                 pull.release(cancelled = change.isConsumed)
+                if (taken) change.consume()
                 return@awaitEachGesture
             }
             continue
         }
-        // Con l'elenco in cima e in trascinamento; poi, finché lo spazio è aperto, anche tornando su.
-        if (pull.offset > 0f || (list.isScrollInProgress && !list.canScrollBackward)) {
-            pull.dragBy(change.positionChangeIgnoreConsumed().y / 2)
+        val step = change.positionChangeIgnoreConsumed()
+        when (source) {
+            // Con l'elenco in cima e in trascinamento; poi, finché lo spazio è aperto, anche tornando su.
+            is PullSource.ListTop -> if (pull.offset > 0f || source.atTop) pull.dragBy(step.y / 2)
+            is PullSource.PageTop -> {
+                moved += step
+                if (!taken && event.changes.size == 1 && source.atTop) {
+                    taken = moved.y > viewConfiguration.touchSlop && moved.y > abs(moved.x)
+                }
+                if (taken) {
+                    pull.dragBy(step.y / 2)
+                    event.changes.forEach { it.consume() }
+                }
+            }
         }
     }
     pull.release(cancelled = true)
@@ -201,7 +250,7 @@ private class PullState(
 
 /** Una linea con le sue fermate e l'autobus che la percorre. */
 @Composable
-private fun BusLine(pull: PullState, modifier: Modifier) {
+private fun BusLine(pull: PullState, label: String, modifier: Modifier) {
     if (pull.refreshing) {
         // Parte dal capolinea, dove l'ha lasciato il trascinamento.
         val position by rememberInfiniteTransition(label = "bus").animateFloat(
@@ -223,7 +272,7 @@ private fun BusLine(pull: PullState, modifier: Modifier) {
             }
             .semantics {
                 if (pull.refreshing) {
-                    contentDescription = "Aggiorno le fermate vicine"
+                    contentDescription = label
                     liveRegion = LiveRegionMode.Polite
                 }
             },

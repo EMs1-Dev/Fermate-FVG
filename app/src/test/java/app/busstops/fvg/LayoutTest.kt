@@ -21,4 +21,12 @@ class LayoutTest {
         assertEquals(listOf(Tab.Favorites, Tab.Nearby, Tab.Search, Tab.Map, Tab.Settings), Tab.ordered(Tab.Favorites))
         assertEquals(listOf(Tab.Nearby, Tab.Favorites, Tab.Search, Tab.Map, Tab.Settings), Tab.ordered(Tab.Nearby))
     }
+
+    @Test fun toolbarFollowsChosenOrder() {
+        val order = listOf(Tab.Map, Tab.Search, Tab.Nearby)
+        assertEquals(listOf(Tab.Favorites, Tab.Map, Tab.Search, Tab.Nearby, Tab.Settings), Tab.ordered(Tab.Favorites, order))
+        assertEquals(listOf(Tab.Map, Tab.Search, Tab.Nearby, Tab.Favorites, Tab.Settings), Tab.ordered(Tab.Map, order))
+        // Le Impostazioni restano in fondo e una scheda aggiunta in futuro non sparisce.
+        assertEquals(listOf(Tab.Nearby, Tab.Map, Tab.Favorites, Tab.Search, Tab.Settings), Tab.ordered(Tab.Nearby, listOf(Tab.Settings, Tab.Map)))
+    }
 }

@@ -1,5 +1,6 @@
 package app.busstops.fvg
 
+import app.busstops.fvg.data.Stop
 import app.busstops.fvg.data.StopLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -21,5 +22,14 @@ class StopLinkTest {
             "https://realtime.tplfvg.it.evil.example/?stopcode=01001", "https://realtime.tplfvg.it@evil.example/?stopcode=01001",
             "javascript://realtime.tplfvg.it/?stopcode=01001",
         ).forEach { assertNull(it, StopLink.parse(it)) }
+    }
+
+    @Test fun sharedText() {
+        val oberdan = Stop("1", "01001", "piazza Oberdan", 45.65, 13.77)
+        val unknown = Stop("ZZ9", "ZZ9", "Fermata", Double.NaN, Double.NaN) // aperta da un QR, non in elenco
+        assertEquals(
+            "piazza Oberdan - https://realtime.tplfvg.it/?stopcode=01001\nFermata ZZ9 - https://realtime.tplfvg.it/?stopcode=ZZ9",
+            StopLink.shareText(listOf(oberdan, unknown)),
+        )
     }
 }

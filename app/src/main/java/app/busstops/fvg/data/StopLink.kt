@@ -11,6 +11,13 @@ object StopLink {
 
     fun url(code: String): String = "https://$HOST/?$PARAM=" + URLEncoder.encode(code, "UTF-8")
 
+    /** Elenco da condividere, una fermata per riga: nome - link. */
+    fun shareText(stops: List<Stop>): String = stops.joinToString("\n") { stop ->
+        // Di una fermata aperta da un QR e non in elenco si conosce solo il codice.
+        val name = if (stop.hasPosition) stop.name else "${stop.name} ${stop.code}"
+        "$name - ${url(stop.code)}"
+    }
+
     /** Codice della fermata contenuto nel link di un QR, oppure null se il link non è di una fermata. */
     fun parse(text: String): String? {
         val uri = runCatching { URI(text.trim()) }.getOrNull() ?: return null

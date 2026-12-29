@@ -66,6 +66,7 @@ fun useTwoPanes(width: Dp, height: Dp): Boolean =
 @Composable
 fun AppLayout(vm: AppViewModel) {
     val startTab by vm.startTab.collectAsStateWithLifecycle()
+    val tabOrder by vm.tabOrder.collectAsStateWithLifecycle()
     val intro by vm.intro.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val styles by vm.styles.collectAsStateWithLifecycle()
@@ -85,7 +86,8 @@ fun AppLayout(vm: AppViewModel) {
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
         val twoPanes = useTwoPanes(maxWidth, maxHeight)
-        val pane = Modifier.fillMaxHeight().width(if (twoPanes) maxWidth / 2 else maxWidth)
+        val paneWidth = if (twoPanes) maxWidth / 2 else maxWidth
+        val pane = Modifier.fillMaxHeight().width(paneWidth)
 
         // L'elenco resta sempre composto: ricerca e scorrimento sopravvivono all'apertura di una
         // fermata, alla rotazione e all'apertura di un pieghevole.
@@ -95,7 +97,7 @@ fun AppLayout(vm: AppViewModel) {
                 vm = vm,
                 tab = tab,
                 onTab = { tab = it },
-                tabs = Tab.ordered(startTab ?: Tab.Favorites),
+                tabs = Tab.ordered(startTab ?: Tab.Favorites, tabOrder),
                 intro = intro,
                 onOpen = open,
                 selectedCode = openCode.takeIf { twoPanes },
@@ -124,6 +126,7 @@ fun AppLayout(vm: AppViewModel) {
                         isFavorite = stop.code in favorites,
                         onToggleFavorite = { vm.toggleFavorite(stop.code) },
                         onBack = { openCode = null },
+                        width = paneWidth,
                         besideList = twoPanes,
                     )
                 }

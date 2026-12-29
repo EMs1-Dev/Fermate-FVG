@@ -17,14 +17,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -34,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,10 +49,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -57,6 +65,8 @@ import app.busstops.fvg.data.Stop
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
+private enum class FavoritesMode { Edit, Share }
+
 @Composable
 fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onShowOnMap: (Stop) -> Unit, selectedCode: String? = null) {
     val favorites by vm.favorites.collectAsStateWithLifecycle()
@@ -64,7 +74,8 @@ fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onShowOnMap: (Stop
     val stops by vm.stops.collectAsStateWithLifecycle()
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val favStops = remember(favorites, stops) { favorites.mapNotNull { vm.stopByCode(it) } }
-    var editing by rememberSaveable { mutableStateOf(false) }
+    var mode by rememberSaveable { mutableStateOf<FavoritesMode?>(null) }
+    val context = LocalContext.current
 
     val showDistance = vm.settings.collectAsStateWithLifecycle().value.favoriteDistance
     val location by vm.location.collectAsStateWithLifecycle()
@@ -75,13 +86,13 @@ fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onShowOnMap: (Stop
         onPauseOrDispose { }
     }
 
-    val customizing = editing && favStops.isNotEmpty()
-    val back = rememberBackPreview(customizing) { editing = false }
+    val openMode = mode.takeIf { favStops.isNotEmpty() }
+    val back = rememberBackPreview(openMode != null) { mode = null }
     val list = rememberLazyListState()
 
     Box(Modifier.fillMaxSize()) {
-        // Durante il gesto indietro l'elenco si intravede sotto la personalizzazione.
-        if (!customizing || back.active) Column(Modifier.fillMaxSize()) {
+        // Durante il gesto indietro l'elenco si intravede sotto.
+        if (openMode == null || back.active) Column(Modifier.fillMaxSize()) {
             ScreenHeader(
                 "Preferiti",
                 when (favStops.size) {
@@ -91,7 +102,13 @@ fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onShowOnMap: (Stop
                 },
             ) {
                 if (favStops.isNotEmpty()) {
-                    IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, "Personalizza i preferiti") }
+                    Row {
+                        IconButton(
+                            // Con una sola fermata non c'è niente da scegliere.
+                            onClick = { if (favStops.size == 1) shareStops(context, favStops) else mode = FavoritesMode.Share },
+                        ) { Icon(Icons.Filled.Share, "Condividi i preferiti") }
+                        IconButton(onClick = { mode = FavoritesMode.Edit }) { Icon(Icons.Filled.Edit, "Personalizza i preferiti") }
+                    }
                 }
             }
             if (favStops.isEmpty()) {
@@ -113,8 +130,13 @@ fun FavoritesScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onShowOnMap: (Stop
                 )
             }
         }
-        if (customizing) {
-            Box(Modifier.backPreview(back)) { EditFavorites(vm, favStops, styles, onDone = { editing = false }) }
+        if (openMode != null) {
+            Box(Modifier.backPreview(back)) {
+                when (openMode) {
+                    FavoritesMode.Edit -> EditFavorites(vm, favStops, styles, onDone = { mode = null })
+                    FavoritesMode.Share -> ShareFavorites(favStops, styles, onClose = { mode = null })
+                }
+            }
         }
     }
 }
@@ -131,6 +153,56 @@ private fun DistanceHint(onAllow: () -> Unit, onHide: () -> Unit) {
             Row(Modifier.align(Alignment.End)) {
                 TextButton(onClick = onHide) { Text("Non mi serve") }
                 TextButton(onClick = onAllow) { Text("Consenti") }
+            }
+        }
+    }
+}
+
+// ---------------- Condivisione ----------------
+
+/** Scelta delle fermate da condividere: all'inizio sono tutte selezionate. */
+@Composable
+private fun ShareFavorites(stops: List<Stop>, styles: Map<String, FavoriteStyle>, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var excluded by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val chosen = stops.filter { it.code !in excluded }
+    val all = when (chosen.size) {
+        stops.size -> ToggleableState.On
+        0 -> ToggleableState.Off
+        else -> ToggleableState.Indeterminate
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Condividi", "${chosen.size} di ${stops.size} fermate") {
+            Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Annulla") }
+                Button(onClick = { shareStops(context, chosen); onClose() }, enabled = chosen.isNotEmpty()) { Text("Invia") }
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = listBottomPadding()) {
+            item(key = "all") {
+                ListItem(
+                    modifier = Modifier.triStateToggleable(all, role = Role.Checkbox) {
+                        excluded = if (all == ToggleableState.On) stops.map { it.code } else emptyList()
+                    },
+                    headlineContent = { Text("Tutte le fermate") },
+                    trailingContent = { TriStateCheckbox(all, onClick = null) },
+                )
+            }
+            items(stops, key = { it.code }) { stop ->
+                val style = styles[stop.code] ?: FavoriteStyle()
+                val checked = stop.code !in excluded
+                ListItem(
+                    modifier = Modifier.toggleable(checked, role = Role.Checkbox) {
+                        excluded = if (checked) excluded + stop.code else excluded - stop.code
+                    },
+                    leadingContent = { StopIconBox(style.iconFor(stop)) },
+                    overlineContent = { CodeAndLines(stop) },
+                    headlineContent = { Text(style.name ?: stop.name, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+                    // Il nome scelto dall'utente vale solo per lui: si condivide quello originale.
+                    supportingContent = style.name?.let { { Text("Condivisa come ${stop.name}") } },
+                    trailingContent = { Checkbox(checked, onCheckedChange = null) },
+                )
             }
         }
     }
@@ -207,7 +279,7 @@ private fun EditFavorites(vm: AppViewModel, saved: List<Stop>, styles: Map<Strin
     }
 }
 
-private fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }
+internal fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
