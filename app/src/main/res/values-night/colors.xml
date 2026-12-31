@@ -1,0 +1,5 @@
+<resources>
+    <color name="widget_tile">#FF1B4A72</color>
+    <color name="widget_content">#FFD3E4F7</color>
+    <color name="widget_ripple">#33D3E4F7</color>
+</resources>

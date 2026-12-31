@@ -1,4 +1,8 @@
 <resources>
     <color name="splash_bg">#FF0F2E4D</color>
     <color name="ic_launcher_background">#FF00788B</color>
+    <!-- Gli stessi colori delle icone negli elenchi: primaryContainer e onPrimaryContainer di Theme.kt. -->
+    <color name="widget_tile">#FFD3E4F7</color>
+    <color name="widget_content">#FF0D2E4D</color>
+    <color name="widget_ripple">#330D2E4D</color>
 </resources>

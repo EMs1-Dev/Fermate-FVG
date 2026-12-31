@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -69,7 +68,8 @@ fun StopWebScreen(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(true) }
 
-    var pulled by remember { mutableStateOf(false) } // aggiornamento partito trascinando: lo mostra già l'autobus
+    var shown by remember { mutableStateOf(false) } // la pagina è comparsa, anche se non ancora completa
+    var loadedOnce by remember { mutableStateOf(false) }
     val pullSource = remember { PullSource.PageTop { webView } }
     fun reload() {
         val page = webView ?: return
@@ -148,10 +148,8 @@ fun StopWebScreen(
                 pullSource,
                 busy = loading,
                 label = "Aggiorno gli orari",
-                onRefresh = {
-                    pulled = true
-                    reload()
-                },
+                onRefresh = ::reload,
+                show = loading && loadedOnce,
             ) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
@@ -161,9 +159,11 @@ fun StopWebScreen(
                             settings.domStorageEnabled = true
                             webViewClient = object : WebViewClient() {
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { loading = true }
+                                override fun onPageCommitVisible(view: WebView?, url: String?) { shown = true }
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     loading = false
-                                    pulled = false
+                                    shown = true
+                                    loadedOnce = true
                                 }
                                 override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                                     canGoBack = view.canGoBack()
@@ -175,7 +175,11 @@ fun StopWebScreen(
                     },
                 )
             }
-            if (loading && !pulled) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!shown) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+                    BusLoading("Carico gli orari")
+                }
+            }
         }
     }
 }

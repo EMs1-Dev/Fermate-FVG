@@ -2,6 +2,15 @@
 
 Le novità di ogni versione di Fermate FVG. La sezione della versione pubblicata diventa il testo della release su GitHub.
 
+## 1.9 - 2026-12-31
+
+### Novità
+- Due widget per aprire le fermate preferite dalla schermata Home. "Fermate" mostra icona e nome, e solo l'icona quando è stretto; "Solo icone" non mostra mai i nomi. Si ridimensionano liberamente e più sono grandi più fermate mostrano.
+- Le fermate di un widget e il loro ordine si scelgono quando lo si aggiunge e si cambiano quando si vuole, dalle sue impostazioni (tenendolo premuto) o dalle Impostazioni dell'app.
+- Tenendo premuta l'icona dell'app compaiono Preferiti, Vicine, Cerca e Mappa, nell'ordine scelto per la barra.
+- L'animazione dell'autobus sostituisce la rotellina e la barra di avanzamento in tutti i caricamenti, anche usando i pulsanti per aggiornare.
+- Icona dell'app ritoccata.
+
 ## 1.8 - 2026-12-30
 
 ### Novità

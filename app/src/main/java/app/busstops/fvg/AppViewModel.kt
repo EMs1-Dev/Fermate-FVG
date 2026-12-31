@@ -16,10 +16,13 @@ import app.busstops.fvg.data.StopsUpdater
 import app.busstops.fvg.data.currentLocation
 import app.busstops.fvg.data.normalize
 import app.busstops.fvg.ui.Tab
+import app.busstops.fvg.widget.StopWidgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,8 +86,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _tabOrder = MutableStateFlow(prefs.tabOrder.mapNotNull { name -> Tab.entries.find { it.name == name } })
     val tabOrder: StateFlow<List<Tab>> = _tabOrder.asStateFlow()
 
+    /** Scheda o fermata chiesta da una scorciatoia o da un widget e non ancora aperta. */
+    private val _target = MutableStateFlow<LaunchTarget?>(null)
+    val target: StateFlow<LaunchTarget?> = _target.asStateFlow()
+
     init {
         viewModelScope.launch { reload() }
+        viewModelScope.launch(Dispatchers.Default) {
+            // Uno alla volta: in parallelo potrebbe restare pubblicato un ordine superato.
+            combine(startTab, tabOrder) { start, order -> Tab.ordered(start ?: Tab.startChoices.first(), order) }
+                .distinctUntilChanged()
+                .collect { Shortcuts.publish(getApplication(), it) }
+        }
     }
 
     private suspend fun reload() {
@@ -93,6 +106,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _lines.value = data.lines
         _stops.value = data.stops
         _loaded.value = true
+        StopWidgets.refresh(getApplication(), byCode)
     }
 
     fun stopByCode(code: String): Stop? = byCode[code]
@@ -120,6 +134,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _intro.value = Intro.None
     }
 
+    // ---------- Scorciatoie e widget ----------
+
+    fun open(target: LaunchTarget?) {
+        if (target != null) _target.value = target
+    }
+
+    fun targetOpened() { _target.value = null }
+
     // ---------- Schermata iniziale e barra ----------
 
     fun setStartTab(tab: Tab) {
@@ -145,11 +167,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.favorites = codes
         _styles.value = codes.associateWith(prefs::favoriteStyle)
         _favorites.value = codes
+        StopWidgets.refresh(getApplication(), byCode)
     }
 
     fun setFavoriteStyle(code: String, style: FavoriteStyle) {
         prefs.setFavoriteStyle(code, style)
         _styles.update { it + (code to style) }
+        StopWidgets.refresh(getApplication(), byCode)
     }
 
     // ---------- Posizione ----------

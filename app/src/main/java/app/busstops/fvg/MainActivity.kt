@@ -1,5 +1,6 @@
 package app.busstops.fvg
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,6 +19,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Dopo una rotazione o un ripristino la richiesta è già stata eseguita.
+        if (savedInstanceState == null) vm.open(LaunchTarget.of(intent))
         setContent {
             BusStopsTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -25,6 +28,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        vm.open(LaunchTarget.of(intent))
     }
 
     override fun onResume() {

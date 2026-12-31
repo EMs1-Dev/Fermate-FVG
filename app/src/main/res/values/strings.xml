@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">Fermate FVG</string>
+    <string name="widget_stops">Fermate</string>
+    <string name="widget_stops_description">Le fermate preferite che scegli, con icona e nome</string>
+    <string name="widget_icons">Solo icone</string>
+    <string name="widget_icons_description">Le fermate preferite che scegli, senza nome: allargalo per vederne di più</string>
+    <string name="widget_choose">Scegli le fermate</string>
+    <string name="widget_preview_home">Casa</string>
+    <string name="widget_preview_work">Lavoro</string>
 </resources>

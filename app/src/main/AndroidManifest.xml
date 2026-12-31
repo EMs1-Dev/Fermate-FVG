@@ -20,6 +20,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -32,5 +33,34 @@
             android:exported="false"
             android:screenOrientation="portrait"
             android:theme="@style/zxing_CaptureTheme" />
+
+        <!-- Aperta dalla schermata Home quando si aggiunge un widget o se ne toccano le impostazioni. -->
+        <activity
+            android:name=".widget.WidgetSettingsActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:label="@string/widget_choose">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".widget.StopsWidget"
+            android:exported="false"
+            android:label="@string/widget_stops">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_stops" />
+        </receiver>
+        <receiver
+            android:name=".widget.IconsWidget"
+            android:exported="false"
+            android:label="@string/widget_icons">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_icons" />
+        </receiver>
     </application>
 </manifest>

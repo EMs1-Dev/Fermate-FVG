@@ -2,24 +2,15 @@ package app.busstops.fvg.ui
 
 import android.view.HapticFeedbackConstants
 import android.webkit.WebView
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,13 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -51,12 +36,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.busstops.fvg.data.Mode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -66,12 +46,11 @@ import kotlin.math.abs
 
 /** Spazio da aprire sopra l'elenco perché al rilascio parta l'aggiornamento; il dito percorre il doppio. */
 private val TRIGGER = 72.dp
-private val REST = 64.dp
+private val REST = BusTrackSize.height
 private val MAX = 112.dp
 
 /** L'animazione dura almeno un giro, anche se la posizione arriva subito. */
 private const val MIN_REFRESH_MS = 1200L
-private const val RUN_MS = 600
 
 /** Da dove parte il trascinamento: un elenco o una pagina web. */
 sealed interface PullSource {
@@ -106,10 +85,18 @@ sealed interface PullSource {
 /**
  * Trascinando [content] verso il basso quando è in cima, come indica [source], si apre uno spazio con un autobus che percorre
  * la sua linea: al capolinea, rilasciando, parte [onRefresh] e l'autobus fa la spola finché [busy] è vero.
- * [label] descrive l'aggiornamento per TalkBack.
+ * [label] descrive l'aggiornamento per TalkBack. Con [show] lo spazio si apre da solo, per un aggiornamento già partito in
+ * altro modo, come da un pulsante.
  */
 @Composable
-fun PullToRefresh(source: PullSource, busy: Boolean, label: String, onRefresh: () -> Unit, content: @Composable () -> Unit) {
+fun PullToRefresh(
+    source: PullSource,
+    busy: Boolean,
+    label: String,
+    onRefresh: () -> Unit,
+    show: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val view = LocalView.current
@@ -120,6 +107,7 @@ fun PullToRefresh(source: PullSource, busy: Boolean, label: String, onRefresh: (
     pull.onRefresh = onRefresh
     pull.onReady = { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) }
 
+    LaunchedEffect(show) { if (show) pull.show() }
     LaunchedEffect(pull.refreshing) {
         if (pull.refreshing) {
             delay(MIN_REFRESH_MS)
@@ -135,7 +123,7 @@ fun PullToRefresh(source: PullSource, busy: Boolean, label: String, onRefresh: (
             .nestedScroll(pull)
             .pointerInput(pull, source) { followFinger(source, pull) },
     ) {
-        if (pull.visible) BusLine(pull, label, Modifier.align(Alignment.TopCenter))
+        if (pull.visible) PulledBus(pull, label, Modifier.align(Alignment.TopCenter))
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }) { content() }
     }
 }
@@ -231,6 +219,14 @@ private class PullState(
         settle(if (refreshing) rest else 0f)
     }
 
+    /** Apre lo spazio senza il dito: l'aggiornamento è già in corso. */
+    fun show() {
+        if (refreshing) return
+        refreshing = true
+        visible = true
+        settle(rest)
+    }
+
     fun finish() {
         refreshing = false
         settle(0f, moveBus = false)
@@ -248,55 +244,22 @@ private class PullState(
     }
 }
 
-/** Una linea con le sue fermate e l'autobus che la percorre. */
 @Composable
-private fun BusLine(pull: PullState, label: String, modifier: Modifier) {
+private fun PulledBus(pull: PullState, label: String, modifier: Modifier) {
     if (pull.refreshing) {
-        // Parte dal capolinea, dove l'ha lasciato il trascinamento.
-        val position by rememberInfiniteTransition(label = "bus").animateFloat(
-            1f, 0f, infiniteRepeatable(tween(RUN_MS, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bus",
-        )
+        // Riparte dal capolinea a cui l'ha lasciato il trascinamento.
+        val position by rememberBusShuttle(from = remember { if (pull.bus > 0.5f) 1f else 0f })
         LaunchedEffect(Unit) { snapshotFlow { position }.collect { pull.bus = it } }
     }
-
-    val colors = MaterialTheme.colorScheme
-    val icon = rememberVectorPainter(Mode.Bus.icon)
-    Canvas(
+    BusTrack(
+        { pull.bus },
         modifier
-            .width(176.dp)
-            .height(REST)
+            .size(BusTrackSize)
             .graphicsLayer {
                 // Compare al centro dello spazio che si apre.
                 translationY = (pull.offset - size.height) / 2
                 alpha = ((pull.openness - 0.3f) / 0.7f).coerceIn(0f, 1f)
             }
-            .semantics {
-                if (pull.refreshing) {
-                    contentDescription = label
-                    liveRegion = LiveRegionMode.Polite
-                }
-            },
-    ) {
-        val radius = 17.dp.toPx()
-        val start = radius
-        val length = size.width - 2 * radius
-        val y = center.y
-        val busX = start + length * pull.bus
-
-        drawLine(colors.surfaceContainerHighest, Offset(start, y), Offset(start + length, y), 5.dp.toPx(), StrokeCap.Round)
-        drawLine(colors.secondary, Offset(start, y), Offset(busX, y), 5.dp.toPx(), StrokeCap.Round)
-        for (i in 0..3) {
-            val stop = Offset(start + length * i / 3, y)
-            val reached = busX >= stop.x - 1f
-            drawCircle(colors.background, 6.dp.toPx(), stop)
-            drawCircle(if (reached) colors.secondary else colors.outline, 5.dp.toPx(), stop, style = Stroke(2.5.dp.toPx()))
-        }
-
-        drawCircle(colors.background, radius + 2.dp.toPx(), Offset(busX, y))
-        drawCircle(colors.primary, radius, Offset(busX, y))
-        val side = 20.dp.toPx()
-        translate(busX - side / 2, y - side / 2) {
-            with(icon) { draw(Size(side, side), colorFilter = ColorFilter.tint(colors.onPrimary)) }
-        }
-    }
+            .then(if (pull.refreshing) Modifier.describeLoading(label) else Modifier),
+    )
 }

@@ -18,6 +18,8 @@ object StopLink {
         "$name - ${url(stop.code)}"
     }
 
+    fun isCode(text: String): Boolean = CODE.matches(text)
+
     /** Codice della fermata contenuto nel link di un QR, oppure null se il link non è di una fermata. */
     fun parse(text: String): String? {
         val uri = runCatching { URI(text.trim()) }.getOrNull() ?: return null
@@ -26,7 +28,7 @@ object StopLink {
         return uri.rawQuery.orEmpty().split('&')
             .firstOrNull { it.substringBefore('=').equals(PARAM, ignoreCase = true) }
             ?.substringAfter('=', "")
-            ?.takeIf { CODE.matches(it) }
+            ?.takeIf(::isCode)
             ?.uppercase()
     }
 }

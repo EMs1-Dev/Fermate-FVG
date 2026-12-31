@@ -2,6 +2,7 @@ package app.busstops.fvg.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,9 +16,11 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -34,7 +37,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -57,13 +59,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.busstops.fvg.AppViewModel
 import app.busstops.fvg.BuildConfig
@@ -72,6 +77,7 @@ import app.busstops.fvg.UpdateState
 import app.busstops.fvg.data.FavoriteStyle
 import app.busstops.fvg.data.LatLon
 import app.busstops.fvg.data.Stop
+import app.busstops.fvg.widget.StopWidgets
 import java.text.DateFormat
 import java.util.Date
 import sh.calvin.reorderable.ReorderableColumn
@@ -132,6 +138,10 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onShowOnMap: (Stop) -
     }
 
     val position = location.position.takeIf { access.granted }
+    // Con il pulsante si vede la stessa animazione del trascinamento; la lettura all'apertura della scheda resta discreta.
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(location.locating) { if (!location.locating) asked = false }
+
     val nearby = remember(position, stops) { position?.let(vm::nearby).orEmpty() }
 
     Column(Modifier.fillMaxSize()) {
@@ -144,7 +154,7 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onShowOnMap: (Stop) -
             },
         ) {
             if (access.granted) {
-                IconButton(onClick = vm::locate, enabled = !location.locating) {
+                IconButton(onClick = { asked = true; vm.locate() }, enabled = !location.locating) {
                     Icon(Icons.Filled.Refresh, "Aggiorna posizione")
                 }
             }
@@ -159,8 +169,7 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onShowOnMap: (Stop) -
             }
             (location.locating && nearby.isEmpty()) || !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.size(12.dp))
+                    BusLoading("Carico le fermate vicine")
                     Text("Cerco la tua posizione…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -183,6 +192,7 @@ fun NearbyScreen(vm: AppViewModel, onOpen: (Stop) -> Unit, onShowOnMap: (Stop) -
                     busy = location.locating,
                     label = "Aggiorno le fermate vicine",
                     onRefresh = vm::locate,
+                    show = asked && location.locating,
                 ) {
                     StopList(nearby, favorites, vm, onOpen, onShowOnMap, selectedCode, from = position, state = list)
                 }
@@ -252,22 +262,26 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
             }
 
+            WidgetsCard(styles = vm.styles.collectAsStateWithLifecycle().value)
+
             SettingsCard("Dati delle fermate") {
                 InfoLine("Fermate caricate", "${stops.size}")
                 InfoLine("Ultimo controllo", when_(s.lastCheckMillis))
                 InfoLine("Ultimo aggiornamento", when_(s.lastUpdateMillis))
                 Spacer(Modifier.size(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // Se accanto al pulsante non c'è posto, come con il testo ingrandito, l'esito va sotto.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilledTonalButton(
                         onClick = { vm.checkForUpdates() },
                         enabled = update != UpdateState.Checking,
                     ) { Text("Controlla ora") }
-                    Spacer(Modifier.size(12.dp))
+                    val beside = Modifier.align(Alignment.CenterVertically)
                     when (val u = update) {
-                        UpdateState.Checking -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                        is UpdateState.Done -> Text(u.message, style = MaterialTheme.typography.bodySmall)
+                        UpdateState.Checking -> BusLoading("Controllo le fermate", beside.width(120.dp).height(40.dp))
+                        is UpdateState.Done -> Text(u.message, beside, style = MaterialTheme.typography.bodySmall)
                         is UpdateState.Failed -> Text(
                             "Errore: ${u.message}",
+                            beside,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -347,6 +361,43 @@ fun SettingsScreen(vm: AppViewModel) {
 }
 
 private const val REPOSITORY = "https://github.com/EMs1-Dev/Fermate-FVG"
+
+/** I widget sulla schermata Home, da modificare anche dove tenendoli premuti non compaiono le impostazioni. */
+@Composable
+private fun WidgetsCard(styles: Map<String, FavoriteStyle>) {
+    val context = LocalContext.current
+    var ids by remember { mutableStateOf(emptyList<Int>()) }
+    LifecycleResumeEffect(Unit) {
+        // Quelli senza fermate possono essere rimasti a metà: alcune schermate Home non li eliminano.
+        ids = StopWidgets.ids(context).filter { StopWidgets.stops(context, it).isNotEmpty() }
+        onPauseOrDispose { }
+    }
+    if (ids.isEmpty()) return
+    SettingsCard("Widget") {
+        Text(
+            "Tocca un widget per cambiarne le fermate. Puoi farlo anche dalla schermata Home, tenendolo premuto.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ids.forEach { id ->
+            val stops = StopWidgets.stops(context, id).joinToString(", ") { styles[it.code]?.name ?: it.name }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClickLabel = "Modifica") { context.startActivity(StopWidgets.settingsIntent(context, id)) }
+                    .padding(vertical = 8.dp),
+            ) {
+                Text(stops, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (StopWidgets.isIconsOnly(context, id)) "Solo icone" else "Icona e nome",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
 
 /** Le schede nell'ordine della barra: si spostano tutte tranne la prima e l'ultima. */
 @Composable

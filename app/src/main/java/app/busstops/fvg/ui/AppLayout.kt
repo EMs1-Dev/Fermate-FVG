@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.busstops.fvg.AppViewModel
 import app.busstops.fvg.Intro
+import app.busstops.fvg.LaunchTarget
 import app.busstops.fvg.data.Mode
 import app.busstops.fvg.data.Stop
 import dev.chrisbanes.haze.HazeState
@@ -73,7 +75,9 @@ fun AppLayout(vm: AppViewModel) {
     val stops by vm.stops.collectAsStateWithLifecycle()
     val loaded by vm.loaded.collectAsStateWithLifecycle()
 
-    var tab by rememberSaveable { mutableStateOf(startTab ?: Tab.Favorites) }
+    // Se si arriva da una scorciatoia si parte già da lì, senza passare dalla schermata iniziale.
+    val target by vm.target.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf((target as? LaunchTarget.OpenTab)?.tab ?: startTab ?: Tab.Favorites) }
     var openCode by rememberSaveable { mutableStateOf<String?>(null) }
     val openStop = openCode?.takeIf { loaded }?.let { remember(it, stops) { vm.stopToOpen(it) } }
     val focus = LocalFocusManager.current
@@ -88,6 +92,19 @@ fun AppLayout(vm: AppViewModel) {
         val twoPanes = useTwoPanes(maxWidth, maxHeight)
         val paneWidth = if (twoPanes) maxWidth / 2 else maxWidth
         val pane = Modifier.fillMaxHeight().width(paneWidth)
+
+        LaunchedEffect(target) {
+            when (val it = target) {
+                is LaunchTarget.OpenTab -> {
+                    focus.clearFocus()
+                    tab = it.tab
+                    if (!twoPanes) openCode = null
+                }
+                is LaunchTarget.OpenStop -> open(it.code)
+                null -> return@LaunchedEffect
+            }
+            vm.targetOpened()
+        }
 
         // L'elenco resta sempre composto: ricerca e scorrimento sopravvivono all'apertura di una
         // fermata, alla rotazione e all'apertura di un pieghevole.
@@ -179,6 +196,8 @@ private fun ListPane(
         mapOrigin = null
         mapCode = null
     }
+    // La mappa si può lasciare anche con una scorciatoia: il ritorno alla scheda di partenza non vale più.
+    LaunchedEffect(tab) { if (tab != Tab.Map) closeMap() }
     val back = rememberBackPreview(mapOrigin != null) {
         mapOrigin?.let(onTab)
         closeMap()
